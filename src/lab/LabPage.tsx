@@ -197,7 +197,7 @@ export default function LabPage() {
       <p className="lab-intro">
         Record real helpers saying real orders, run them through a speech engine,
         and measure accuracy + speed. Judge each transcript; export a spreadsheet.
-        These transcripts become parser test cases (Milestone 2). Compare engines
+        These transcripts can become parser test cases. Compare engines
         with the picker below.
       </p>
 

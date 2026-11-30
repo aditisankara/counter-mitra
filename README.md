@@ -1,5 +1,23 @@
 # Counter Mitra
 
+## What works with and without API keys
+
+**No API keys are required to install, run, or use the core app.** The practical
+difference is which voice services are available:
+
+| Capability | Without API keys | With an optional API key |
+|---|---|---|
+| Price lookup, owner PIN, typed price/item editing, history, missing-item log, and JSON/CSV import/export | ✅ Works locally in the browser | ✅ Works the same way |
+| Tap grid and saved price list | ✅ Works offline after the app has loaded once | ✅ Works offline after the app has loaded once |
+| Speech-to-text | ✅ Uses the browser's Web Speech API when the browser supports it; this may still require internet access | ✅ `SARVAM_API_KEY` enables India-tuned Sarvam STT; `WISPRFLOW_API_KEY` enables the optional enterprise Wispr adapter |
+| Spoken answers | ✅ Uses the device/browser voice | ✅ `SARVAM_API_KEY` enables Sarvam text-to-speech, with device speech as fallback |
+| Matching an unclear item name | ✅ Uses the local deterministic/fuzzy matcher | ✅ `LLM_BASE_URL` + `LLM_API_KEY` add an LLM fallback that may select an existing item, but can never invent a price |
+
+If the browser has no Web Speech support and no cloud speech key is configured,
+voice input is unavailable, but the tap grid and the rest of the local app still
+work. API keys stay in the backend proxy and are never sent to the browser. See
+[`.env.example`](.env.example) for the optional settings.
+
 **Voice price lookup for a kirana shop counter, in the shop's own language.**
 
 Kirana prices change with every restock and live in the owner's head. When the
@@ -27,7 +45,7 @@ Recognition sits behind a **swappable adapter**, so the engine is a config choic
 |--------|----------|-----------|-------|
 | **Sarvam AI** | ✅ primary | yes (`SARVAM_API_KEY`) | India-tuned STT; strong on regional languages + Hinglish code-mixing. |
 | **Browser Web Speech** | fallback | no | Free, no backend. Used automatically when Sarvam has no key / is unreachable. |
-| **Wispr Flow** | optional | enterprise | Wired in case Wispr grants API access (not self-serve as of this build). |
+| **Wispr Flow** | optional | enterprise | Available when enterprise Wispr API credentials are configured. |
 
 The app is **language-agnostic**: the engine transcribes whatever is spoken, item
 matching is fuzzy against the owner's own aliases (any script), and only numbers,
@@ -59,7 +77,7 @@ npm run dev:all          # web app on :5173 + proxy on :8787
 
 ```bash
 npm run typecheck
-npm test                 # 109 tests
+npm test                 # 182 tests
 npm run build
 ```
 
@@ -129,7 +147,7 @@ src/db/              Dexie schema, ~45 seeded items, price history, persistence
 src/lang/            Interpretation packs (digits/fractions/units/phrases) + template
 src/audio/           Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
 src/recognition/     Swappable adapters: Sarvam (default), Web Speech, Wispr, mock
-src/parser/          normalize → numbers → fuzzy match → classify (99 parser tests)
+src/parser/          normalize → numbers → fuzzy match → classify
 src/counter/         Counter screen, lookup controller, resolve, tap grid, setup check
 src/owner/           PIN + auto-lock, price updates, missing items, history, import/export
 src/lab/             Lab recorder, stats, CSV export
