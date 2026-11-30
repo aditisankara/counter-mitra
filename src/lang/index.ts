@@ -6,6 +6,7 @@ export type { LangPack, CanonicalUnit, LangPhrases } from "./types";
 export { defaultPack } from "./packs/default";
 export { kannadaPack } from "./packs/kannada";
 export { templatePack } from "./packs/template";
+export { responseFor, baseLang, type ResponseLocale } from "./responses";
 
 // Registry of installed packs. Add new languages here (see packs/template.ts).
 // The template pack is intentionally NOT registered — it is a scaffold only.

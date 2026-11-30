@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
-import { getPack, type LangPack } from "../lang";
+import { getPack, responseFor, type LangPack, type ResponseLocale } from "../lang";
 import {
   buildMatchIndex,
   parse,
@@ -74,6 +74,7 @@ export function useCounter(): CounterApi {
   const controllerRef = useRef<RecognitionController | null>(null);
   const langsRef = useRef<string[] | undefined>(undefined);
   const lastParseRef = useRef<ParseResult | null>(null);
+  const lastResponseRef = useRef<ResponseLocale | null>(null);
   const lastLogRef = useRef<{ normalized: string; at: number } | null>(null);
   const llmReadyRef = useRef(false);
   const suggestionRef = useRef<
@@ -221,31 +222,37 @@ export function useCounter(): CounterApi {
       const took = Math.round(performance.now() - t0);
       const pack = packRef.current!;
       const speaker = speakerRef.current!;
+      // Answer in the language Sarvam detected (falls back to the active pack).
+      const resp = responseFor(result.detectedLanguage, {
+        phrases: pack.phrases, ttsLocales: pack.ttsLocales,
+      });
+      lastResponseRef.current = resp;
+      const respPack = { ...pack, phrases: resp.phrases };
 
       if (!result.transcript) {
         setPhase("silence");
-        void speaker.speak(pack.phrases.sayAgain);
+        void speaker.speak(resp.phrases.sayAgain, resp.ttsLocales);
         await logLookup(null, {
           outcome: "silence", item: null, candidates: [], priceRupees: null,
-          quantityInBase: null, quantityLabel: null, phrase: pack.phrases.sayAgain,
+          quantityInBase: null, quantityLabel: null, phrase: resp.phrases.sayAgain,
         }, took, result.detectedLanguage);
         return;
       }
 
       const parsed = parse(result.transcript, ctxRef.current!);
       lastParseRef.current = parsed;
-      const r = resolveLookup(parsed, items, pack);
+      const r = resolveLookup(parsed, items, respPack);
 
       if (r.outcome === "answered") {
         setAnswer(r);
         setPhase("answered");
-        void speaker.speak(r.phrase);
+        void speaker.speak(r.phrase, resp.ttsLocales);
         await logLookup(parsed, r, took, result.detectedLanguage);
       } else if (r.outcome === "multiple") {
         setAnswer(r);
         setCandidates(r.candidates);
         setPhase("multiple");
-        void speaker.speak(r.phrase);
+        void speaker.speak(r.phrase, resp.ttsLocales);
         await logLookup(parsed, r, took, result.detectedLanguage);
       } else {
         // Unknown to the deterministic parser. Optional LLM fallback (online only):
@@ -255,17 +262,17 @@ export function useCounter(): CounterApi {
           const item = sug ? items.find((i) => i.id === sug.itemId) : undefined;
           if (item) {
             const qtyBase = toBaseQuantity(parsed.quantity, parsed.unit, item.baseUnit);
-            const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, pack, "answered");
+            const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, respPack, "answered");
             suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage };
             setAnswer(sr);
             setPhase("suggest");
-            void speaker.speak(`${item.name}?`);
+            void speaker.speak(`${item.name}?`, resp.ttsLocales);
             return; // logging deferred to confirm / reject
           }
         }
         setAnswer(r);
         setPhase("unknown");
-        void speaker.speak(r.phrase);
+        void speaker.speak(r.phrase, resp.ttsLocales);
         await logLookup(parsed, r, took, result.detectedLanguage);
       }
     } catch (e) {
@@ -277,15 +284,18 @@ export function useCounter(): CounterApi {
   const pick = useCallback(
     async (item: Item) => {
       const pack = packRef.current!;
+      const resp =
+        lastResponseRef.current ?? { phrases: pack.phrases, ttsLocales: pack.ttsLocales };
+      const respPack = { ...pack, phrases: resp.phrases };
       const lp = lastParseRef.current;
       const qtyBase = toBaseQuantity(lp?.quantity ?? null, lp?.unit ?? null, item.baseUnit);
       const r = resolveForItem(
-        item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, pack, "answered",
+        item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, respPack, "answered",
       );
       setAnswer(r);
       setCandidates([]);
       setPhase("answered");
-      void speakerRef.current?.speak(r.phrase);
+      void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
       await logLookup(lp, r, 0, null);
     },
     [logLookup],
@@ -308,8 +318,10 @@ export function useCounter(): CounterApi {
     const s = suggestionRef.current;
     if (!s) return;
     suggestionRef.current = null;
+    const pack = packRef.current!;
+    const resp = responseFor(s.lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     setPhase("answered");
-    void speakerRef.current?.speak(s.resolved.phrase);
+    void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
     await logLookup(s.parsed, s.resolved, s.took, s.lang, true);
   }, [logLookup]);
 
@@ -318,13 +330,14 @@ export function useCounter(): CounterApi {
     if (!s) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
+    const resp = responseFor(s.lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     const unknown: Resolved = {
       outcome: "unknown", item: null, candidates: [], priceRupees: null,
-      quantityInBase: null, quantityLabel: null, phrase: pack.phrases.unknown,
+      quantityInBase: null, quantityLabel: null, phrase: resp.phrases.unknown,
     };
     setAnswer(unknown);
     setPhase("unknown");
-    void speakerRef.current?.speak(pack.phrases.unknown);
+    void speakerRef.current?.speak(resp.phrases.unknown, resp.ttsLocales);
     await logLookup(s.parsed, unknown, s.took, s.lang);
   }, [logLookup]);
 

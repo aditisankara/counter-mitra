@@ -32,29 +32,33 @@ export class Speaker {
     );
   }
 
-  private pickVoice(): SpeechSynthesisVoice | null {
+  private pickVoice(locales: string[]): SpeechSynthesisVoice | null {
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
-    for (const loc of this.locales) {
+    for (const loc of locales) {
       const v = voices.find((x) => x.lang.toLowerCase().startsWith(loc.toLowerCase()));
       if (v) return v;
     }
     return null;
   }
 
-  /** Speak text; resolves when done (or immediately if unavailable). */
-  speak(text: string): Promise<void> {
+  /**
+   * Speak text; resolves when done (or immediately if unavailable).
+   * `locales` overrides the voice for this utterance (reply-in-detected-language).
+   */
+  speak(text: string, locales?: string[]): Promise<void> {
     return new Promise((resolve) => {
       if (!this.isAvailable() || !text.trim()) return resolve();
       try {
+        const wanted = locales && locales.length ? locales : this.locales;
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        const v = this.pickVoice();
+        const v = this.pickVoice(wanted);
         if (v) {
           u.voice = v;
           u.lang = v.lang;
-        } else if (this.locales[0]) {
-          u.lang = this.locales[0];
+        } else if (wanted[0]) {
+          u.lang = wanted[0];
         }
         u.rate = this.rate;
         u.onend = () => resolve();
