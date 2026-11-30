@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { db, getSettings } from "../db/db";
+import { listPacks } from "../lang";
 import { useOwner } from "./useOwner";
 import ListEditor from "./sections/ListEditor";
 import VoiceUpdate from "./sections/VoiceUpdate";
@@ -34,6 +36,7 @@ function OwnerHome({ lock, touch }: { lock: () => void; touch: () => void }) {
         <strong>Owner mode</strong>
         <button className="danger" onClick={lock}>🔒 Lock</button>
       </div>
+      <LangPicker />
       <div className="owner-tabs">
         {tabs.map((t) => (
           <button key={t.key} className={section === t.key ? "active" : ""} onClick={() => setSection(t.key)}>
@@ -48,6 +51,34 @@ function OwnerHome({ lock, touch }: { lock: () => void; touch: () => void }) {
         {section === "history" && <PriceHistory />}
         {section === "data" && <DataIO onChange={touch} />}
       </div>
+    </div>
+  );
+}
+
+function LangPicker() {
+  const [packId, setPackId] = useState<string | null>(null);
+  useEffect(() => {
+    getSettings().then((s) => setPackId(s.langPackId));
+  }, []);
+  if (packId == null) return null;
+  return (
+    <div className="lang-picker">
+      <label>
+        Language pack
+        <select
+          value={packId}
+          onChange={async (e) => {
+            const v = e.target.value;
+            setPackId(v);
+            await db.settings.update("singleton", { langPackId: v });
+          }}
+        >
+          {listPacks().map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+      </label>
+      <span className="muted">Reopen the Counter after changing.</span>
     </div>
   );
 }

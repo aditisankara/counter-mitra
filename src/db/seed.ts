@@ -14,17 +14,18 @@ import type { Item, PriceChange } from "./types";
 type SeedItem = Omit<Item, "id" | "createdAt" | "updatedAt">;
 
 export const SEED_ITEMS: SeedItem[] = [
-  { name: "Sugar", aliases: ["cheeni", "chini", "shakkar", "चीनी"], baseUnit: "kg", pricePerUnit: 45, variantGroup: null },
-  { name: "Salt", aliases: ["namak", "नमक"], baseUnit: "kg", pricePerUnit: 25, variantGroup: null },
+  // VERIFY: Kannada aliases (ಕನ್ನಡ) added to common items as examples — confirm with a native speaker.
+  { name: "Sugar", aliases: ["cheeni", "chini", "shakkar", "चीनी", "ಸಕ್ಕರೆ"], baseUnit: "kg", pricePerUnit: 45, variantGroup: null },
+  { name: "Salt", aliases: ["namak", "नमक", "ಉಪ್ಪು"], baseUnit: "kg", pricePerUnit: 25, variantGroup: null },
   { name: "Wheat flour", aliases: ["atta", "gehu atta", "gehun", "आटा"], baseUnit: "kg", pricePerUnit: 42, variantGroup: null },
   { name: "Gram flour", aliases: ["besan", "बेसन"], baseUnit: "kg", pricePerUnit: 95, variantGroup: null },
   { name: "Semolina", aliases: ["suji", "sooji", "rava", "सूजी"], baseUnit: "kg", pricePerUnit: 55, variantGroup: null }, // VERIFY: rava vs sooji regional naming
   { name: "Poha", aliases: ["poha", "chiwda", "पोहा"], baseUnit: "kg", pricePerUnit: 60, variantGroup: null }, // VERIFY: chiwda spelling/region
 
   // Rice — a variant group: several grades the helper may need to choose between.
-  { name: "Basmati rice", aliases: ["basmati", "basmati chawal", "chawal", "chaawal", "चावल"], baseUnit: "kg", pricePerUnit: 110, variantGroup: "rice" },
-  { name: "Sona Masoori rice", aliases: ["sona masoori", "sona masuri", "chawal", "चावल"], baseUnit: "kg", pricePerUnit: 70, variantGroup: "rice" }, // VERIFY: Masoori vs Masuri
-  { name: "Idli rice", aliases: ["idli rice", "idli chawal", "chawal"], baseUnit: "kg", pricePerUnit: 65, variantGroup: "rice" },
+  { name: "Basmati rice", aliases: ["basmati", "basmati chawal", "chawal", "chaawal", "चावल", "ಅಕ್ಕಿ"], baseUnit: "kg", pricePerUnit: 110, variantGroup: "rice" },
+  { name: "Sona Masoori rice", aliases: ["sona masoori", "sona masuri", "chawal", "चावल", "ಅಕ್ಕಿ"], baseUnit: "kg", pricePerUnit: 70, variantGroup: "rice" }, // VERIFY: Masoori vs Masuri
+  { name: "Idli rice", aliases: ["idli rice", "idli chawal", "chawal", "ಅಕ್ಕಿ"], baseUnit: "kg", pricePerUnit: 65, variantGroup: "rice" },
 
   // Dals
   { name: "Toor dal", aliases: ["toor", "tur", "arhar", "arhar dal", "तूर दाल"], baseUnit: "kg", pricePerUnit: 140, variantGroup: "dal" },
@@ -34,12 +35,12 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Masoor dal", aliases: ["masoor", "masur", "masoor dal", "मसूर दाल"], baseUnit: "kg", pricePerUnit: 100, variantGroup: "dal" },
 
   // Oils — a variant group: brands/types shown as a choice.
-  { name: "Mustard oil", aliases: ["sarson tel", "sarson ka tel", "mustard oil", "tel", "सरसों तेल"], baseUnit: "litre", pricePerUnit: 150, variantGroup: "oil" },
-  { name: "Refined oil", aliases: ["refined oil", "refined tel", "tel", "रिफाइंड तेल"], baseUnit: "litre", pricePerUnit: 135, variantGroup: "oil" },
-  { name: "Sunflower oil", aliases: ["sunflower oil", "surajmukhi tel", "tel"], baseUnit: "litre", pricePerUnit: 145, variantGroup: "oil" }, // VERIFY: surajmukhi spelling
+  { name: "Mustard oil", aliases: ["sarson tel", "sarson ka tel", "mustard oil", "tel", "सरसों तेल", "ಎಣ್ಣೆ"], baseUnit: "litre", pricePerUnit: 150, variantGroup: "oil" },
+  { name: "Refined oil", aliases: ["refined oil", "refined tel", "tel", "रिफाइंड तेल", "ಎಣ್ಣೆ"], baseUnit: "litre", pricePerUnit: 135, variantGroup: "oil" },
+  { name: "Sunflower oil", aliases: ["sunflower oil", "surajmukhi tel", "tel", "ಎಣ್ಣೆ"], baseUnit: "litre", pricePerUnit: 145, variantGroup: "oil" }, // VERIFY: surajmukhi spelling
   { name: "Ghee", aliases: ["ghee", "desi ghee", "घी"], baseUnit: "litre", pricePerUnit: 600, variantGroup: null },
 
-  { name: "Milk", aliases: ["doodh", "dudh", "milk", "दूध"], baseUnit: "litre", pricePerUnit: 60, variantGroup: null },
+  { name: "Milk", aliases: ["doodh", "dudh", "milk", "दूध", "ಹಾಲು"], baseUnit: "litre", pricePerUnit: 60, variantGroup: null },
   { name: "Tea leaves", aliases: ["chai patti", "chai", "chaai", "tea", "चाय पत्ती"], baseUnit: "kg", pricePerUnit: 320, variantGroup: null },
 
   // Spices
@@ -50,9 +51,9 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Mustard seeds", aliases: ["rai", "sarson", "राई"], baseUnit: "kg", pricePerUnit: 140, variantGroup: null },
 
   // Vegetables (by weight)
-  { name: "Onion", aliases: ["pyaaz", "pyaz", "kanda", "onion", "प्याज"], baseUnit: "kg", pricePerUnit: 30, variantGroup: null }, // VERIFY: kanda (regional, Marathi/Deccan)
-  { name: "Potato", aliases: ["aloo", "alu", "batata", "potato", "आलू"], baseUnit: "kg", pricePerUnit: 28, variantGroup: null }, // VERIFY: batata (regional)
-  { name: "Tomato", aliases: ["tamatar", "tamaatar", "tomato", "टमाटर"], baseUnit: "kg", pricePerUnit: 35, variantGroup: null },
+  { name: "Onion", aliases: ["pyaaz", "pyaz", "kanda", "onion", "प्याज", "ಈರುಳ್ಳಿ"], baseUnit: "kg", pricePerUnit: 30, variantGroup: null }, // VERIFY: kanda (regional); ಈರುಳ್ಳಿ Kannada
+  { name: "Potato", aliases: ["aloo", "alu", "batata", "potato", "आलू", "ಆಲೂಗಡ್ಡೆ"], baseUnit: "kg", pricePerUnit: 28, variantGroup: null }, // VERIFY: batata; ಆಲೂಗಡ್ಡೆ Kannada
+  { name: "Tomato", aliases: ["tamatar", "tamaatar", "tomato", "टमाटर", "ಟೊಮೇಟೊ"], baseUnit: "kg", pricePerUnit: 35, variantGroup: null }, // VERIFY: ಟೊಮೇಟೊ Kannada
   { name: "Garlic", aliases: ["lahsun", "lehsun", "garlic", "लहसुन"], baseUnit: "kg", pricePerUnit: 160, variantGroup: null },
   { name: "Ginger", aliases: ["adrak", "ginger", "अदरक"], baseUnit: "kg", pricePerUnit: 120, variantGroup: null },
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { LabClip } from "../db/types";
-import { defaultPack } from "../lang";
+import { getPack } from "../lang";
 import { buildMatchIndex, parse, type ParseContext, type ParseResult } from "../parser";
 import {
   RecognitionError,
@@ -33,9 +33,10 @@ export default function LabPage() {
     (async () => {
       const items = await db.items.toArray();
       const s = await getSettings();
+      const pack = getPack(s.langPackId);
       setParseCtx({
-        pack: defaultPack,
-        index: buildMatchIndex(items, defaultPack),
+        pack,
+        index: buildMatchIndex(items, pack),
         threshold: s.confidenceThreshold,
       });
     })();

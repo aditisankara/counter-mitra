@@ -24,11 +24,14 @@ export function normalize(text: string, pack: LangPack): string {
   // Script -> Latin.
   s = transliterate(s);
 
-  // Strip combining diacritics (é -> e, etc.).
+  // Strip Latin combining diacritics (é -> e), leaving Indic marks intact.
   s = s.normalize("NFKD").replace(/[̀-ͯ]/g, "");
 
-  // Keep letters/digits/decimal-point/space; everything else -> space.
-  s = s.replace(/[^a-z0-9.\s]/g, " ");
+  // Keep letters, digits, combining marks (Indic matras/viramas) and decimal
+  // points of ANY script; drop punctuation. This keeps the parser script-aware:
+  // Devanagari is romanised above, while Kannada/Tamil/etc. survive as native
+  // script and match native-script aliases directly.
+  s = s.replace(/[^\p{L}\p{N}\p{M}.\s]/gu, " ");
 
   // Collapse spaces.
   return s.replace(/\s+/g, " ").trim();
