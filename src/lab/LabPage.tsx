@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { db } from "../db/db";
+import { db, getSettings } from "../db/db";
 import type { LabClip } from "../db/types";
+import { defaultPack } from "../lang";
+import { buildMatchIndex, parse, type ParseContext, type ParseResult } from "../parser";
 import {
   RecognitionError,
   listAdapters,
@@ -25,6 +27,19 @@ export default function LabPage() {
 
   const adapter = useMemo(() => makeAdapter(engineId), [engineId]);
   const controllerRef = useRef<RecognitionController | null>(null);
+  const [parseCtx, setParseCtx] = useState<ParseContext | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const items = await db.items.toArray();
+      const s = await getSettings();
+      setParseCtx({
+        pack: defaultPack,
+        index: buildMatchIndex(items, defaultPack),
+        threshold: s.confidenceThreshold,
+      });
+    })();
+  }, []);
 
   const refresh = useCallback(async () => {
     setClips(await db.labClips.orderBy("recordedAt").reverse().toArray());
@@ -289,6 +304,11 @@ export default function LabPage() {
                 also heard: {c.alternatives.slice(1).map((a) => `“${a}”`).join(", ")}
               </div>
             )}
+            {c.transcript && parseCtx && (
+              <div className="parse-preview">
+                parser → {fmtParse(parse(c.transcript, parseCtx))}
+              </div>
+            )}
             <div className="clip-meta muted">
               <span>{c.adapterId}</span>
               {c.elapsedMs != null && (
@@ -342,4 +362,24 @@ function Stat({ label, value }: { label: string; value: string }) {
 function describe(e: unknown): string {
   if (e instanceof RecognitionError) return `${e.code}: ${e.message}`;
   return String(e);
+}
+
+/** One-line summary of what the parser made of a transcript (lab preview). */
+function fmtParse(p: ParseResult): string {
+  const qty =
+    p.quantity != null ? ` · ${p.quantity}${p.unit ? ` ${p.unit}` : ""}` : "";
+  switch (p.kind) {
+    case "confirm":
+      return "confirm ✓";
+    case "cancel":
+      return "cancel ✗";
+    case "update":
+      return `update · ${p.matched?.name ?? "?"} → ₹${p.price}`;
+    case "lookup":
+      if (p.multiple)
+        return `lookup · which? ${p.candidates.map((c) => c.name).join(" / ")}${qty}`;
+      return `lookup · ${p.matched?.name ?? "?"}${qty} (${Math.round(p.confidence * 100)}%)`;
+    default:
+      return p.itemText ? `unknown · “${p.itemText}” not in list` : "unknown";
+  }
 }
