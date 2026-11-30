@@ -10,8 +10,13 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.PORT || 8787);
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = resolve(__dirname, "..", "dist");
 
 const SARVAM_KEY = process.env.SARVAM_API_KEY || "";
 const SARVAM_URL =
@@ -153,8 +158,24 @@ app.post("/api/wispr", async (req, res) => {
   }
 });
 
+// In production (Docker) the same server serves the built web app, so the app
+// and its /api/* proxy share one origin and one port — no secret keys needed to
+// boot. In dev, Vite serves the app and proxies /api here instead.
+if (existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  // SPA fallback for any non-API route (the app uses hash routing).
+  app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.sendFile(resolve(DIST_DIR, "index.html"));
+  });
+}
+
 app.listen(PORT, () => {
-  console.log(`[counter-mitra] proxy on http://localhost:${PORT}`);
+  console.log(`[counter-mitra] server on http://localhost:${PORT}`);
+  console.log(
+    existsSync(DIST_DIR)
+      ? "[counter-mitra] serving built app from dist/"
+      : "[counter-mitra] no dist/ — API only (run `npm run build`, or use Vite dev)",
+  );
   console.log(
     `[counter-mitra] Sarvam ${SARVAM_KEY ? "key loaded" : "NO KEY (503)"} · model ${SARVAM_MODEL}`,
   );

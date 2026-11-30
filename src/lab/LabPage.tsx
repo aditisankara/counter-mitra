@@ -34,6 +34,28 @@ export default function LabPage() {
     refresh();
   }, [refresh]);
 
+  // On first load, auto-select the first engine that's actually usable, so the
+  // app works without any API key (lands on browser Web Speech when Sarvam's
+  // proxy/key isn't set). After that the user controls the picker.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      for (const a of ADAPTERS) {
+        try {
+          if (await a.isAvailable()) {
+            if (!cancelled) setEngineId(a.id);
+            return;
+          }
+        } catch {
+          /* try next */
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let ok = true;
     setAvailable(null);

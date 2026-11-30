@@ -25,11 +25,25 @@ on-device. Sarvam keeps audio in India.
 
 ---
 
-## Setup
+## Run with Docker (one command)
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:3000**. The main screen loads with **no keys**,
+using the browser's Web Speech API. To enable the Sarvam engine, add
+`SARVAM_API_KEY` to a `.env` file (compose reads it automatically) or export it —
+the key stays server-side and is never required to boot.
+
+> Needs Docker Desktop / the Docker daemon running. One image builds the web app
+> and runs a Node server that serves it and the `/api/*` proxy on port 3000.
+
+## Setup (local dev)
 
 ```bash
 npm install
-cp .env.example .env     # then add your Sarvam key (or leave blank to use Web Speech)
+cp .env.example .env     # optional — add your Sarvam key, or leave blank for Web Speech
 ```
 
 `.env`:

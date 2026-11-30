@@ -1,0 +1,21 @@
+# Start the whole app with one command:
+#
+#   docker compose up --build
+#
+# Then open http://localhost:3000 — the main screen loads with NO keys, using the
+# browser's Web Speech API. To enable the Sarvam engine, put SARVAM_API_KEY in a
+# .env file (compose reads it automatically) or export it; it stays server-side.
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # These default to empty when unset, so the app starts without a .env file.
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_MODEL=${SARVAM_MODEL:-saaras:v4}
+      - SARVAM_STT_URL=${SARVAM_STT_URL:-https://api.sarvam.ai/speech-to-text}
+      - WISPRFLOW_API_KEY=${WISPRFLOW_API_KEY:-}
+    restart: unless-stopped
