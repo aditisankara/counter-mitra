@@ -47,6 +47,26 @@ body {
 .top-nav a.active { color: var(--accent-ink); background: var(--accent); }
 .top-nav .boot { margin-left: auto; font-size: 12px; }
 
+/* Engine indicator — which STT/TTS is actually in play */
+.engine-badge {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.eb-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.eb-k {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.65;
+}
+.eb-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.eb-dot.cloud { background: var(--accent); box-shadow: 0 0 7px var(--accent); }
+.eb-dot.device { background: var(--muted); }
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);

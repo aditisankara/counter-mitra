@@ -4,6 +4,7 @@ import { seedIfEmpty } from "./db/seed";
 import LabPage from "./lab/LabPage";
 import CounterScreen from "./counter/CounterScreen";
 import OwnerMode from "./owner/OwnerMode";
+import EngineBadge from "./components/EngineBadge";
 
 // The counter is the helper's default screen. Lab + Owner are secondary.
 type View = "counter" | "lab" | "owner";
@@ -15,17 +16,10 @@ function currentView(): View {
 
 export default function App() {
   const [view, setView] = useState<View>(currentView());
-  const [boot, setBoot] = useState<string>("starting…");
 
   useEffect(() => {
-    (async () => {
-      const persisted = await requestPersistentStorage();
-      const seeded = await seedIfEmpty();
-      setBoot(
-        `storage ${persisted ? "persistent" : "best-effort"} · ` +
-          (seeded ? `seeded ${seeded} items` : "items already present"),
-      );
-    })();
+    void requestPersistentStorage();
+    void seedIfEmpty();
     const onHash = () => setView(currentView());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -34,10 +28,10 @@ export default function App() {
   return (
     <div className="app">
       <nav className="top-nav">
-        <a href="#lab" className={view === "lab" ? "active" : ""}>Lab</a>
         <a href="#counter" className={view === "counter" ? "active" : ""}>Counter</a>
+        <a href="#lab" className={view === "lab" ? "active" : ""}>Lab</a>
         <a href="#owner" className={view === "owner" ? "active" : ""}>Owner</a>
-        <span className="boot muted">{boot}</span>
+        <EngineBadge />
       </nav>
 
       {view === "counter" && <CounterScreen />}
