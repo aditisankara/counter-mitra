@@ -44,11 +44,25 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Tea leaves", aliases: ["chai patti", "chai", "chaai", "tea", "चाय पत्ती"], baseUnit: "kg", pricePerUnit: 320, variantGroup: null },
 
   // Spices
-  { name: "Turmeric powder", aliases: ["haldi", "haldi powder", "हल्दी"], baseUnit: "kg", pricePerUnit: 240, variantGroup: null },
-  { name: "Red chilli powder", aliases: ["lal mirch", "mirch", "mirchi", "लाल मिर्च"], baseUnit: "kg", pricePerUnit: 300, variantGroup: null },
-  { name: "Coriander powder", aliases: ["dhaniya", "dhania powder", "धनिया"], baseUnit: "kg", pricePerUnit: 180, variantGroup: null },
-  { name: "Cumin seeds", aliases: ["jeera", "zeera", "जीरा"], baseUnit: "kg", pricePerUnit: 400, variantGroup: null },
-  { name: "Mustard seeds", aliases: ["rai", "sarson", "राई"], baseUnit: "kg", pricePerUnit: 140, variantGroup: null },
+  // Prices are demo placeholders for loose, non-branded stock. The owner should
+  // replace them with the shop's actual purchase-based prices before real use.
+  { name: "Turmeric powder", aliases: ["haldi", "haldi powder", "हल्दी", "arishina", "ಅರಿಶಿನ"], baseUnit: "kg", pricePerUnit: 240, variantGroup: null },
+  { name: "Red chilli powder", aliases: ["lal mirch", "mirch", "mirchi", "लाल मिर्च", "menasina pudi", "ಮೆಣಸಿನ ಪುಡಿ"], baseUnit: "kg", pricePerUnit: 300, variantGroup: null },
+  { name: "Coriander powder", aliases: ["dhaniya", "dhania powder", "धनिया", "kottambari pudi", "ಕೊತ್ತಂಬರಿ ಪುಡಿ"], baseUnit: "kg", pricePerUnit: 180, variantGroup: null },
+  { name: "Cumin seeds", aliases: ["jeera", "zeera", "जीरा", "jeerige", "ಜೀರಿಗೆ"], baseUnit: "kg", pricePerUnit: 400, variantGroup: null },
+  { name: "Mustard seeds", aliases: ["rai", "sarson", "राई", "sasive", "ಸಾಸಿವೆ"], baseUnit: "kg", pricePerUnit: 140, variantGroup: null },
+  { name: "Kesar", aliases: ["saffron", "kesar", "केसर", "ಕೇಸರಿ", "ಕುಂಕುಮ ಕೇಸರಿ"], baseUnit: "g", pricePerUnit: 300, variantGroup: null },
+  { name: "Cardamom", aliases: ["cardamom", "elaichi", "elachi", "ilaychi", "इलायची", "elakki", "ಏಲಕ್ಕಿ"], baseUnit: "kg", pricePerUnit: 2400, variantGroup: null },
+  { name: "Black pepper", aliases: ["pepper", "black pepper", "kali mirch", "kaali mirch", "काली मिर्च", "menasu", "kaalu menasu", "ಮೆಣಸು", "ಕಾಳು ಮೆಣಸು"], baseUnit: "kg", pricePerUnit: 700, variantGroup: null },
+  { name: "Clove", aliases: ["clove", "cloves", "laung", "lavang", "lavanga", "लौंग", "ಲವಂಗ"], baseUnit: "kg", pricePerUnit: 1000, variantGroup: null },
+  { name: "Cinnamon", aliases: ["cinnamon", "dalchini", "दालचीनी", "chakke", "ಚಕ್ಕೆ"], baseUnit: "kg", pricePerUnit: 500, variantGroup: null },
+  { name: "Fennel seeds", aliases: ["fennel", "fennel seeds", "saunf", "sounf", "सौंफ", "sompu", "ಸೋಂಪು"], baseUnit: "kg", pricePerUnit: 300, variantGroup: null },
+  { name: "Fenugreek seeds", aliases: ["fenugreek", "fenugreek seeds", "methi", "मेथी", "menthya", "ಮೆಂತ್ಯ"], baseUnit: "kg", pricePerUnit: 150, variantGroup: null },
+  { name: "Ajwain", aliases: ["ajwain", "carom", "carom seeds", "अजवाइन", "om kaalu", "ಓಮ ಕಾಳು"], baseUnit: "kg", pricePerUnit: 400, variantGroup: null },
+  { name: "Nutmeg", aliases: ["nutmeg", "jaiphal", "jayphal", "जायफल", "jayikayi", "ಜಾಯಿಕಾಯಿ"], baseUnit: "piece", pricePerUnit: 50, variantGroup: null },
+  { name: "Mace", aliases: ["mace", "javitri", "जावित्री", "japatre", "ಜಾಪತ್ರೆ"], baseUnit: "g", pricePerUnit: 10, variantGroup: null },
+  { name: "Poppy seeds", aliases: ["poppy", "poppy seeds", "khus khus", "खसखस", "gasagase", "ಗಸಗಸೆ"], baseUnit: "kg", pricePerUnit: 1600, variantGroup: null },
+  { name: "Sesame seeds", aliases: ["sesame", "sesame seeds", "til", "तिल", "ellu", "ಎಳ್ಳು"], baseUnit: "kg", pricePerUnit: 250, variantGroup: null },
 
   // Vegetables (by weight)
   { name: "Onion", aliases: ["pyaaz", "pyaz", "kanda", "onion", "प्याज", "ಈರುಳ್ಳಿ", "eerulli"], baseUnit: "kg", pricePerUnit: 30, variantGroup: null }, // VERIFY: kanda; ಈರುಳ್ಳಿ/eerulli Kannada

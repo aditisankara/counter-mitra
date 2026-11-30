@@ -28,7 +28,11 @@ export const kannadaPack: LangPack = {
   numberWords: {
     "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5,
     "ಆರು": 6, "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
-    "ಇಪ್ಪತ್ತು": 20, "ಐವತ್ತು": 50, "ನೂರು": 100,
+    "ಹನ್ನೊಂದು": 11, "ಹನ್ನೆರಡು": 12, "ಹದಿಮೂರು": 13, "ಹದಿನಾಲ್ಕು": 14,
+    "ಹದಿನೈದು": 15, "ಹದಿನಾರು": 16, "ಹದಿನೇಳು": 17, "ಹದಿನೆಂಟು": 18,
+    "ಹತ್ತೊಂಬತ್ತು": 19, "ಇಪ್ಪತ್ತು": 20, "ಮೂವತ್ತು": 30, "ನಲವತ್ತು": 40,
+    "ಐವತ್ತು": 50, "ಅರವತ್ತು": 60, "ಎಪ್ಪತ್ತು": 70, "ಎಂಬತ್ತು": 80,
+    "ತೊಂಬತ್ತು": 90, "ನೂರು": 100,
     ondu: 1, eradu: 2, mooru: 3, naalku: 4, aidu: 5, aaru: 6, elu: 7,
     entu: 8, ombattu: 9, hattu: 10, ippattu: 20, aivattu: 50, nooru: 100, // VERIFY
   },
@@ -42,9 +46,10 @@ export const kannadaPack: LangPack = {
   // Unit words -> canonical unit. Includes romanised + the English/code-mixed
   // units (kg, kilo, gram, litre) that Indian shoppers use in every language.
   unitWords: {
-    "ಕೆಜಿ": "kg", "ಕಿಲೋ": "kg", "ಕಿಲೋಗ್ರಾಂ": "kg",
-    "ಗ್ರಾಂ": "g", "ಗ್ರಾಮ್": "g", "ಲೀಟರ್": "litre", "ಎಂಎಲ್": "ml",
-    "ತುಂಡು": "piece", "ಪೀಸ್": "piece", "ಡಜನ್": "dozen",
+    "ಕೆಜಿ": "kg", "ಕಿಲೋ": "kg", "ಕಿಲೋಗ್ರಾಂ": "kg", "ಕೆಜಿಗೆ": "kg", "ಕಿಲೋಗೆ": "kg",
+    "ಗ್ರಾಂ": "g", "ಗ್ರಾಮ್": "g", "ಗ್ರಾಂಗೆ": "g", "ಗ್ರಾಮಿಗೆ": "g",
+    "ಲೀಟರ್": "litre", "ಲೀಟರಿಗೆ": "litre", "ಎಂಎಲ್": "ml",
+    "ತುಂಡು": "piece", "ಪೀಸ್": "piece", "ಪೀಸಿಗೆ": "piece", "ಡಜನ್": "dozen",
     keji: "kg", kilo: "kg", kg: "kg", kilogram: "kg",
     graam: "g", gram: "g", gm: "g", liter: "litre", litre: "litre", ltr: "litre",
     ml: "ml", tundu: "piece", piece: "piece", dozen: "dozen", dajan: "dozen", // VERIFY

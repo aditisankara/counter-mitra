@@ -59,11 +59,14 @@ describe("combineQuantity", () => {
 describe("unit conversion", () => {
   it("converts within a dimension, null across", () => {
     expect(unitFactor("g", "kg")).toBe(0.001);
+    expect(unitFactor("kg", "g")).toBe(1000);
+    expect(unitFactor("g", "g")).toBe(1);
     expect(unitFactor("dozen", "piece")).toBe(12);
     expect(unitFactor("litre", "kg")).toBeNull();
   });
   it("to base quantity", () => {
     expect(toBaseQuantity(500, "g", "kg")).toBe(0.5);
+    expect(toBaseQuantity(0.5, "kg", "g")).toBe(500);
     expect(toBaseQuantity(2, null, "kg")).toBe(2);
     expect(toBaseQuantity(null, "kg", "kg")).toBeNull();
   });

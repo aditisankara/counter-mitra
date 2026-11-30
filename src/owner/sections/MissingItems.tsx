@@ -3,7 +3,7 @@ import { db } from "../../db/db";
 import type { BaseUnit, Item, MissingItem } from "../../db/types";
 import { addMissingAsAlias, addMissingAsItem } from "../ownerData";
 
-const UNITS: BaseUnit[] = ["kg", "litre", "piece"];
+const UNITS: BaseUnit[] = ["kg", "g", "litre", "piece"];
 
 export default function MissingItems({ onChange }: { onChange: () => void }) {
   const [missing, setMissing] = useState<MissingItem[]>([]);

@@ -1,7 +1,7 @@
 import { db } from "../db/db";
 import type { BaseUnit, Item, PriceChange } from "../db/types";
 
-const BASE_UNITS: BaseUnit[] = ["kg", "litre", "piece"];
+const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece"];
 
 // ---------- pure helpers (testable without a DB) ----------
 
@@ -107,7 +107,7 @@ export async function addItem(data: {
   baseUnit: BaseUnit;
   pricePerUnit: number;
   variantGroup?: string | null;
-}): Promise<number> {
+}, source: PriceChange["source"] = "owner-typed"): Promise<number> {
   const now = Date.now();
   return db.transaction("rw", db.items, db.priceHistory, async () => {
     const id = (await db.items.add({
@@ -117,7 +117,7 @@ export async function addItem(data: {
       updatedAt: now,
     })) as number;
     await db.priceHistory.add({
-      itemId: id, oldPrice: null, newPrice: data.pricePerUnit, changedAt: now, source: "owner-typed",
+      itemId: id, oldPrice: null, newPrice: data.pricePerUnit, changedAt: now, source,
     });
     return id;
   });

@@ -3,7 +3,7 @@ import { db } from "../../db/db";
 import type { BaseUnit, Item } from "../../db/types";
 import { addItem, deleteItem, editItem } from "../ownerData";
 
-const UNITS: BaseUnit[] = ["kg", "litre", "piece"];
+const UNITS: BaseUnit[] = ["kg", "g", "litre", "piece"];
 
 export default function ListEditor({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<Item[]>([]);

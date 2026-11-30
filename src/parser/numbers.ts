@@ -91,16 +91,19 @@ const DIMENSION: Record<CanonicalUnit, "mass" | "volume" | "count"> = {
   kg: "mass", g: "mass", litre: "volume", ml: "volume", piece: "count", dozen: "count",
 };
 const BASE_DIMENSION: Record<BaseUnit, "mass" | "volume" | "count"> = {
-  kg: "mass", litre: "volume", piece: "count",
+  kg: "mass", g: "mass", litre: "volume", piece: "count",
 };
-const UNIT_IN_BASE: Record<CanonicalUnit, number> = {
+const UNIT_IN_STANDARD: Record<CanonicalUnit, number> = {
   kg: 1, g: 0.001, litre: 1, ml: 0.001, piece: 1, dozen: 12,
+};
+const BASE_IN_STANDARD: Record<BaseUnit, number> = {
+  kg: 1, g: 0.001, litre: 1, piece: 1,
 };
 
 /** Conversion factor from `unit` to `baseUnit`, or null if dimensions differ. */
 export function unitFactor(unit: CanonicalUnit, baseUnit: BaseUnit): number | null {
   if (DIMENSION[unit] !== BASE_DIMENSION[baseUnit]) return null;
-  return UNIT_IN_BASE[unit];
+  return UNIT_IN_STANDARD[unit] / BASE_IN_STANDARD[baseUnit];
 }
 
 /**

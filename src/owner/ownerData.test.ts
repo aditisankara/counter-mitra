@@ -34,6 +34,7 @@ describe("serializeExport / parseImport", () => {
 describe("validateItem", () => {
   it("accepts a good item", () => {
     expect(validateItem(sugar).name).toBe("Sugar");
+    expect(validateItem({ ...sugar, baseUnit: "g" }).baseUnit).toBe("g");
   });
   it("rejects bad unit / price / name", () => {
     expect(() => validateItem({ ...sugar, baseUnit: "tonne" })).toThrow(/baseUnit/);

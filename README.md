@@ -14,7 +14,7 @@ price and shows it in large digits**, so mishearings get caught. Prices come
 voice or typing) behind a PIN; every change is confirmed. Everything stays on one
 phone — no login, no sync.
 
-> **Status:** Milestones 1–5 complete. 109 tests. Built for the Scaler × Wispr
+> **Status:** Milestones 1–5 complete. 182 tests. Built for the Scaler × Wispr
 > Flow "India Runs on Voice" hackathon.
 
 ---
@@ -93,7 +93,9 @@ price. Several matches (oil brands, rice grades) → tap the right one. Unknown 
 (fully offline).
 
 **Owner (PIN).** Set a PIN (auto-locks after 5 min). Update prices by voice
-("sugar is now forty eight" → repeat → confirm) or in the typed editor. **Missing**
+("sugar is now forty eight" → repeat → confirm), or add a loose item by voice
+("kesar, one gram, 300 rupees" → review → confirm). English, Hindi and Kannada
+item names are supported, with common spice aliases preloaded. Use the typed editor for corrections. **Missing**
 lists what helpers asked for but isn't stocked, with one-tap add. **Data**
 exports/imports the list (JSON) and exports the lookup log (CSV). **History** shows
 every price change. Helpers can never change prices.
@@ -123,7 +125,7 @@ other scripts, rely on dual-script aliases or extend it.
 
 ```
 server/index.mjs     One Node server: serves the built app + /api proxy (holds keys)
-src/db/              Dexie schema, ~30 seeded items, price history, persistence
+src/db/              Dexie schema, ~45 seeded items, price history, persistence
 src/lang/            Interpretation packs (digits/fractions/units/phrases) + template
 src/audio/           Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
 src/recognition/     Swappable adapters: Sarvam (default), Web Speech, Wispr, mock
@@ -145,5 +147,5 @@ public/              PWA manifest, service worker, icon
 
 ## Out of scope
 
-Billing, totals, inventory, payments, accounts, syncing, remote price updates, AI
-fallback, voice-added items, native app, hardware.
+Billing, totals, inventory, payments, accounts, syncing, remote price updates,
+native app, hardware.
