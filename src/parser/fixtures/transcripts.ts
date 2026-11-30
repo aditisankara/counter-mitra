@@ -74,6 +74,13 @@ export const PARSE_CASES: ParseCase[] = [
   { input: "xyzzy gibberish", kind: "unknown" },
   { input: "washing machine", kind: "unknown" },
 
+  // --- romanised Kannada (STT or a speaker may give Latin, not native script) ---
+  { input: "akki", kind: "lookup", multiple: true, anyOf: ["Basmati rice", "Sona Masoori rice", "Idli rice"] },
+  { input: "enne", kind: "lookup", multiple: true, anyOf: ["Mustard oil", "Refined oil", "Sunflower oil"] },
+  { input: "haalu", kind: "lookup", item: "Milk" },
+  { input: "sakkare", kind: "lookup", item: "Sugar" },
+  { input: "uppu", kind: "lookup", item: "Salt" },
+
   // --- native script (Devanagari) ---
   { input: "चीनी", kind: "lookup", item: "Sugar" },
   { input: "नमक", kind: "lookup", item: "Salt" },
