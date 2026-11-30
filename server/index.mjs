@@ -48,6 +48,7 @@ app.get("/api/health", (_req, res) => {
       sarvam: { hasKey: Boolean(SARVAM_KEY), model: SARVAM_MODEL },
       wispr: { hasKey: Boolean(WISPR_KEY) },
       llm: { configured: LLM_ON, model: LLM_ON ? LLM_MODEL : null },
+      tts: { configured: Boolean(SARVAM_KEY) },
     },
   });
 });
@@ -193,6 +194,48 @@ app.post("/api/sarvam", async (req, res) => {
       error: aborted ? "timeout" : "proxy_error",
       message: String(err && err.message ? err.message : err),
     });
+  }
+});
+
+const TTS_LANGS = new Set([
+  "bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
+]);
+
+/**
+ * POST /api/tts  — Sarvam text-to-speech (spoken reply in a real regional voice).
+ * body: { text, language }  resp: { audio: base64 wav }
+ */
+app.post("/api/tts", async (req, res) => {
+  if (!SARVAM_KEY) {
+    return res.status(503).json({ error: "no_api_key", message: "No SARVAM_API_KEY." });
+  }
+  const { text, language } = req.body || {};
+  if (!text || typeof text !== "string") {
+    return res.status(400).json({ error: "no_text", message: "Missing `text`." });
+  }
+  const language_code = TTS_LANGS.has(language) ? language : "en-IN";
+  try {
+    const sarvam = await fetch("https://api.sarvam.ai/text-to-speech", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-subscription-key": SARVAM_KEY },
+      body: JSON.stringify({
+        text: text.slice(0, 500),
+        language_code,
+        model: process.env.SARVAM_TTS_MODEL || "bulbul:v3",
+        speech_sample_rate: 22050,
+        enable_preprocessing: true,
+      }),
+    });
+    if (!sarvam.ok) {
+      const detail = await sarvam.text().catch(() => "");
+      return res.status(sarvam.status).json({ error: "tts_error", message: detail.slice(0, 400) });
+    }
+    const data = await sarvam.json();
+    const audio = Array.isArray(data.audios) ? data.audios.join("") : null;
+    if (!audio) return res.status(502).json({ error: "no_audio", message: "No audio returned." });
+    return res.json({ audio, format: "wav", language: language_code });
+  } catch (err) {
+    return res.status(502).json({ error: "proxy_error", message: String(err?.message ?? err) });
   }
 });
 

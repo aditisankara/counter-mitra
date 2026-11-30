@@ -133,6 +133,8 @@ export interface Settings {
   confidenceThreshold: number;
   /** Owner-mode auto-lock after this many ms of inactivity. */
   ownerLockMs: number;
+  /** Language to speak/show the reply in. "auto" follows the detected language. */
+  replyLanguage?: "auto" | "en" | "hi" | "kn";
   /** Rupee value shown is rounded to nearest rupee for speech + display. */
   schemaVersion: number;
 }

@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   recognitionAdapter: "sarvam",
   confidenceThreshold: 0.62,
   ownerLockMs: 5 * 60 * 1000,
+  replyLanguage: "auto",
   schemaVersion: 1,
 };
 

@@ -15,6 +15,7 @@ import {
   type RecognitionController,
 } from "../recognition";
 import { Speaker, warmUpVoices } from "../speech/speak";
+import { Narrator } from "../speech/narrator";
 import {
   isRetry,
   resolveForItem,
@@ -69,7 +70,8 @@ export function useCounter(): CounterApi {
 
   const packRef = useRef<LangPack | null>(null);
   const ctxRef = useRef<ParseContext | null>(null);
-  const speakerRef = useRef<Speaker | null>(null);
+  const speakerRef = useRef<Narrator | null>(null);
+  const replyLangRef = useRef<string>("auto");
   const adapterRef = useRef<RecognitionAdapter | null>(null);
   const controllerRef = useRef<RecognitionController | null>(null);
   const langsRef = useRef<string[] | undefined>(undefined);
@@ -98,7 +100,10 @@ export function useCounter(): CounterApi {
         index: buildMatchIndex(allItems, up),
         threshold: settings.confidenceThreshold,
       };
-      speakerRef.current = new Speaker({ locales: pack.ttsLocales });
+      const narrator = new Narrator(new Speaker({ locales: pack.ttsLocales }));
+      speakerRef.current = narrator;
+      void narrator.init(); // detect Sarvam TTS; falls back to device meanwhile
+      replyLangRef.current = settings.replyLanguage ?? "auto";
       langsRef.current = pack.recognitionLanguages;
       warmUpVoices();
 
@@ -231,8 +236,11 @@ export function useCounter(): CounterApi {
       const took = Math.round(performance.now() - t0);
       const pack = packRef.current!;
       const speaker = speakerRef.current!;
-      // Answer in the language Sarvam detected (falls back to the active pack).
-      const resp = responseFor(result.detectedLanguage, {
+      // Answer in the owner's chosen reply language, or the detected one on "auto".
+      const rl = replyLangRef.current;
+      const langForReply =
+        !rl || rl === "auto" ? result.detectedLanguage : rl;
+      const resp = responseFor(langForReply, {
         phrases: pack.phrases, ttsLocales: pack.ttsLocales,
       });
       lastResponseRef.current = resp;
@@ -328,7 +336,8 @@ export function useCounter(): CounterApi {
     if (!s) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const resp = responseFor(s.lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const rl = replyLangRef.current;
+    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     setPhase("answered");
     void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
     await logLookup(s.parsed, s.resolved, s.took, s.lang, true);
@@ -339,7 +348,8 @@ export function useCounter(): CounterApi {
     if (!s) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const resp = responseFor(s.lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const rl = replyLangRef.current;
+    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     const unknown: Resolved = {
       outcome: "unknown", item: null, candidates: [], priceRupees: null,
       quantityInBase: null, quantityLabel: null, phrase: resp.phrases.unknown,

@@ -37,6 +37,7 @@ function OwnerHome({ lock, touch }: { lock: () => void; touch: () => void }) {
         <button className="danger" onClick={lock}>🔒 Lock</button>
       </div>
       <LangPicker />
+      <ReplyLangPicker />
       <div className="owner-tabs">
         {tabs.map((t) => (
           <button key={t.key} className={section === t.key ? "active" : ""} onClick={() => setSection(t.key)}>
@@ -79,6 +80,35 @@ function LangPicker() {
         </select>
       </label>
       <span className="muted">Reopen the Counter after changing.</span>
+    </div>
+  );
+}
+
+function ReplyLangPicker() {
+  const [val, setVal] = useState<string | null>(null);
+  useEffect(() => {
+    getSettings().then((s) => setVal(s.replyLanguage ?? "auto"));
+  }, []);
+  if (val == null) return null;
+  return (
+    <div className="lang-picker">
+      <label>
+        Reply voice
+        <select
+          value={val}
+          onChange={async (e) => {
+            const v = e.target.value as "auto" | "en" | "hi" | "kn";
+            setVal(v);
+            await db.settings.update("singleton", { replyLanguage: v });
+          }}
+        >
+          <option value="auto">Auto (detected)</option>
+          <option value="kn">Kannada (ಕನ್ನಡ)</option>
+          <option value="hi">Hindi (हिंदी)</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <span className="muted">Language the counter speaks + shows the reply in.</span>
     </div>
   );
 }
