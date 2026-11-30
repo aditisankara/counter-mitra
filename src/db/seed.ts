@@ -93,3 +93,16 @@ export async function seedIfEmpty(now = Date.now()): Promise<number> {
     return seeded;
   });
 }
+
+/**
+ * Replace the item catalogue with the current seed (picks up new aliases, etc.).
+ * Wipes items + price history ONLY — settings (owner PIN, language pack), lookup
+ * logs and the missing list are kept. Returns the number of items seeded.
+ */
+export async function reseedItems(now = Date.now()): Promise<number> {
+  await db.transaction("rw", db.items, db.priceHistory, async () => {
+    await db.items.clear();
+    await db.priceHistory.clear();
+  });
+  return seedIfEmpty(now);
+}

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { db } from "../../db/db";
 import type { LookupLog } from "../../db/types";
+import { reseedItems } from "../../db/seed";
 import { toCsv, downloadCsv } from "../../lab/csv";
 import { downloadText } from "../download";
 import { importBundle, loadExport, parseImport } from "../ownerData";
@@ -75,6 +76,26 @@ export default function DataIO({ onChange }: { onChange: () => void }) {
         />
         <button className="secondary" onClick={() => fileRef.current?.click()}>Choose file…</button>
         {msg && <p className={msg.startsWith("Import failed") ? "err" : "ok"}>{msg}</p>}
+      </section>
+
+      <section className="card">
+        <h3>Reset item list</h3>
+        <p className="muted">
+          Replaces the item list with the latest built-in set (picks up new names
+          and aliases). Prices go back to the seed values. Your PIN, logs and
+          missing list are kept.
+        </p>
+        <button
+          className="danger"
+          onClick={async () => {
+            if (!confirm("Reset the item list to the built-in set? Custom items and price edits will be lost.")) return;
+            const n = await reseedItems();
+            setMsg(`Reset — reseeded ${n} items.`);
+            onChange();
+          }}
+        >
+          Reset & reseed items
+        </button>
       </section>
     </div>
   );
