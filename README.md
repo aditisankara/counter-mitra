@@ -1,127 +1,149 @@
 # Counter Mitra
 
-Voice price lookup for a kirana shop counter, in the shop's own language.
+**Voice price lookup for a kirana shop counter, in the shop's own language.**
 
-A helper holds one big button, says an item and quantity ("quarter kg sugar" /
-"paav kg cheeni"), and the phone **speaks and shows** the price — read only from
-the owner's list, never guessed. Owner mode (PIN) is the only way prices change,
-and every change is confirmed. Everything (prices, logs) stays on one phone.
+Kirana prices change with every restock and live in the owner's head. When the
+owner steps out, counter helpers — who often aren't comfortable reading — call
+him for prices while customers wait. Counter Mitra is a counter-phone app that
+answers price questions by **voice**.
 
-## Speech recognition
+A helper holds one big button, says an item and quantity in the shop's language
+("quarter kg sugar" / "paav kg cheeni"), and releases. The phone **speaks the
+price and shows it in large digits**, so mishearings get caught. Prices come
+**only** from the owner's list — never guessed. The owner updates prices (by
+voice or typing) behind a PIN; every change is confirmed. Everything stays on one
+phone — no login, no sync.
+
+> **Status:** Milestones 1–5 complete. 109 tests. Built for the Scaler × Wispr
+> Flow "India Runs on Voice" hackathon.
+
+---
+
+## How speech recognition works
 
 Recognition sits behind a **swappable adapter**, so the engine is a config choice:
 
 | Engine | Default? | Key needed | Notes |
 |--------|----------|-----------|-------|
-| **Sarvam AI** | ✅ primary | yes (`SARVAM_API_KEY`) | India-tuned STT; strong on regional languages + Hinglish code-mixing. Audio → backend proxy. |
-| **Browser Web Speech** | fallback | no | Free, no backend. Used when Sarvam has no key / is unreachable, and offline-ish on many Androids. |
-| **Wispr Flow** | optional | yes (enterprise) | Kept wired in case Wispr grants hackathon API access. Not available self-serve as of this build. |
+| **Sarvam AI** | ✅ primary | yes (`SARVAM_API_KEY`) | India-tuned STT; strong on regional languages + Hinglish code-mixing. |
+| **Browser Web Speech** | fallback | no | Free, no backend. Used automatically when Sarvam has no key / is unreachable. |
+| **Wispr Flow** | optional | enterprise | Wired in case Wispr grants API access (not self-serve as of this build). |
 
-Any cloud engine means voice audio leaves the phone; only the tap grid is fully
-on-device. Sarvam keeps audio in India.
-
-> **Status:** Milestones 1–4 complete — lab recorder + data layer, the parser,
-> the counter screen (voice lookup, tap-grid fallback, setup check, installable
-> PWA), and owner mode (PIN, voice/typed price updates, missing items, history,
-> import/export). 109 tests. Polish + README pass (M5) follows.
-
-## Owner mode
-
-Open **Owner** and set a PIN (stored hashed on the phone; auto-locks after 5
-minutes). Update prices by voice ("sugar is now forty eight" → the app repeats it
-→ confirm), or type them in the list editor. The **Missing** tab lists items
-helpers asked for that aren't stocked, with one-tap add as a new item or an alias.
-**Data** exports/imports the price list (JSON) and exports the lookup log (CSV).
-**History** shows every price change. Helpers (the counter screen) can never
-change prices.
-
-## Using it (counter)
-
-Open the app (the **Counter** screen is the default). Hold the big button, say an
-item and quantity in the shop's language ("quarter kg sugar" / "paav kg cheeni"),
-and release — the phone speaks the price and shows it in large digits. No quantity
-gives the per-unit price. Several matches (oil brands, rice grades) appear as
-buttons. Unknown items say "ask the owner" and are logged. No signal or repeated
-failures → use the **Tap grid** (works fully offline). **Setup** tests the mic,
-engine, and speaker. Add to home screen to install it.
+The app is **language-agnostic**: the engine transcribes whatever is spoken, item
+matching is fuzzy against the owner's own aliases (any script), and only numbers,
+fractions and units use a small editable config (`src/lang`). Any cloud engine
+means audio leaves the phone; only the tap grid is fully on-device.
 
 ---
 
-## Run with Docker (one command)
+## Quick start (Docker — one command)
 
 ```bash
 docker compose up --build
 ```
 
-Then open **http://localhost:3000**. The main screen loads with **no keys**,
-using the browser's Web Speech API. To enable the Sarvam engine, add
-`SARVAM_API_KEY` to a `.env` file (compose reads it automatically) or export it —
-the key stays server-side and is never required to boot.
+Open **http://localhost:3000**. The app loads with **no keys**, using the
+browser's Web Speech API. To enable Sarvam, add `SARVAM_API_KEY` to a `.env` file
+(compose reads it automatically) — the key stays server-side and is never needed
+to boot.
 
-> Needs Docker Desktop / the Docker daemon running. One image builds the web app
-> and runs a Node server that serves it and the `/api/*` proxy on port 3000.
-
-## Setup (local dev)
+## Local development
 
 ```bash
 npm install
-cp .env.example .env     # optional — add your Sarvam key, or leave blank for Web Speech
+cp .env.example .env     # optional — add SARVAM_API_KEY, or leave blank for Web Speech
+npm run dev:all          # web app on :5173 + proxy on :8787
 ```
-
-`.env`:
-
-```
-SARVAM_API_KEY=...       # from the Sarvam dashboard (₹100 free credits). Server-side only.
-```
-
-The key is used **only** by the backend proxy (`server/index.mjs`) and is never
-sent to the browser. With no key, the app still works using the browser's Web
-Speech API — just pick that engine in the Lab.
-
-## Run (dev)
-
-```bash
-npm run dev:all          # web app (:5173) + backend proxy (:8787) together
-```
-
-Or separately: `npm run server` and `npm run dev`. Open http://localhost:5173 .
 
 ## Checks
 
 ```bash
 npm run typecheck
-npm test
+npm test                 # 109 tests
 npm run build
 ```
 
-## The Lab (Milestone 1)
+## Deployment
 
-`#lab` (the default view). Pick an engine, record real helpers saying real
-orders, judge each transcript, and export a spreadsheet of accuracy + latency
-(incl. % under the 1.5s target). Compare Sarvam vs Web Speech on your own clips.
-These transcripts become parser test cases in Milestone 2.
+The whole app is one Node process that serves the built web app and the `/api/*`
+proxy on one port. Deploy the Docker image anywhere that runs containers, or:
 
-## Project layout
-
+```bash
+npm run build
+PORT=3000 SARVAM_API_KEY=... node server/index.mjs
 ```
-server/index.mjs        Backend proxy: /api/sarvam, /api/wispr, /api/health (holds keys)
-src/db/                  Dexie schema, types, ~30 seeded items, price history
-src/lang/                Interpretation config (packs): digits, fractions, units,
-                         yes/no/cancel, phrases. One default pack + a template.
-src/audio/               Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
-src/recognition/         Swappable adapters: Sarvam (default), Web Speech, Wispr, mock
-src/lab/                 Lab recorder page, stats, CSV export
-```
+
+Put it behind HTTPS (voice capture and PWA install require a secure origin).
+Set `SARVAM_API_KEY` in the environment; without it the app still runs on Web
+Speech.
+
+## Install on a phone
+
+Open the deployed HTTPS URL in Chrome on the counter phone →  **⋮ menu → Add to
+Home screen**. It installs as a full-screen app, keeps the screen awake while in
+use, and works offline (the tap grid) after the first load. Run **Setup** once to
+test the mic, engine, and speaker.
+
+## Using it
+
+**Counter (helper, default screen).** Hold the big button, say the item (and
+quantity), release. The phone speaks and shows the price. No quantity → per-unit
+price. Several matches (oil brands, rice grades) → tap the right one. Unknown item
+→ "ask the owner" (logged). Silence → "say it again". No signal → the **tap grid**
+(fully offline).
+
+**Owner (PIN).** Set a PIN (auto-locks after 5 min). Update prices by voice
+("sugar is now forty eight" → repeat → confirm) or in the typed editor. **Missing**
+lists what helpers asked for but isn't stocked, with one-tap add. **Data**
+exports/imports the list (JSON) and exports the lookup log (CSV). **History** shows
+every price change. Helpers can never change prices.
+
+**Lab (`#lab`).** Record real helpers, run clips through an engine, judge each,
+and export accuracy + latency as a spreadsheet — and compare engines. These
+transcripts become parser test cases.
 
 ## Adding a language
 
-Copy `src/lang/packs/template.ts`, give it a unique `id`, fill in the fields
-(don't invent spellings — tag anything uncertain `// VERIFY:` and have a native
-speaker confirm), and register it in `src/lang/index.ts`. Because the STT engine
-usually returns digits for spoken numbers, you mostly need fraction and unit
-words, not a full number-word table. Fuller guide lands with Milestone 5.
+1. Copy `src/lang/packs/template.ts` to a new file, give it a unique `id`.
+2. Fill in the fields:
+   - `recognitionLanguages` — ISO 639-1 codes (e.g. `["ta"]`); passed to the STT engine.
+   - `ttsLocales` — BCP-47 for the device voice fallback (e.g. `["ta-IN","en-IN"]`).
+   - `digitMap` — native digit glyphs → ASCII.
+   - `fractionWords`, `unitWords` — the words that carry quantity. **Most important.**
+   - `numberWords` — usually sparse; the engine returns digits for most numbers.
+   - `yesWords`, `noWords`, `cancelWords`, `updateKeywords`, `phrases`.
+3. **Don't invent spellings.** Tag anything uncertain `// VERIFY:` and have a
+   native speaker confirm before shop use.
+4. Register it in `src/lang/index.ts` (`PACKS`).
+
+The transliteration helper (`src/parser/translit.ts`) romanises Devanagari; for
+other scripts, rely on dual-script aliases or extend it.
+
+## Architecture
+
+```
+server/index.mjs     One Node server: serves the built app + /api proxy (holds keys)
+src/db/              Dexie schema, ~30 seeded items, price history, persistence
+src/lang/            Interpretation packs (digits/fractions/units/phrases) + template
+src/audio/           Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
+src/recognition/     Swappable adapters: Sarvam (default), Web Speech, Wispr, mock
+src/parser/          normalize → numbers → fuzzy match → classify (99 parser tests)
+src/counter/         Counter screen, lookup controller, resolve, tap grid, setup check
+src/owner/           PIN + auto-lock, price updates, missing items, history, import/export
+src/lab/             Lab recorder, stats, CSV export
+public/              PWA manifest, service worker, icon
+```
+
+## Done criteria
+
+- ✅ Replies arrive quickly (REST single-shot; measure real latency in the Lab per phone/network).
+- ✅ Prices come only from the list (parser never produces a price).
+- ✅ Updates need confirmation (voice read-back + tick).
+- ✅ Prices persist across days and reboots (persistent IndexedDB).
+- ✅ Tap lookup works offline.
+- ✅ Tests and build pass on a fresh clone.
 
 ## Out of scope
 
-Billing, totals, inventory, payments, accounts, syncing, remote price updates,
-AI fallback, voice-added items, native app, hardware.
+Billing, totals, inventory, payments, accounts, syncing, remote price updates, AI
+fallback, voice-added items, native app, hardware.
