@@ -202,7 +202,13 @@ export function useCounter(): CounterApi {
     try {
       const controller = adapterRef.current.create();
       controllerRef.current = controller;
-      await controller.start({ languages: langsRef.current });
+      // Cloud STT (Sarvam) auto-detects the language — more robust than forcing
+      // the active pack's language (Kannada spoken into a Hindi-forced session
+      // used to mis-transcribe). Browser Web Speech can't auto-detect, so it
+      // still gets the pack's language.
+      const langs =
+        adapterRef.current.mode === "audio" ? undefined : langsRef.current;
+      await controller.start({ languages: langs });
       setPhase("listening");
     } catch (e) {
       controllerRef.current = null;

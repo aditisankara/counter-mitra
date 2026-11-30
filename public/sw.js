@@ -2,7 +2,7 @@
 // first load. Runtime cache (stale-while-revalidate) for same-origin GETs; the
 // /api/* proxy is NEVER cached (speech must be live).
 
-const CACHE = "counter-mitra-v1";
+const CACHE = "counter-mitra-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -27,6 +27,26 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
+
+      // Navigations (the HTML) are NETWORK-FIRST, so a new build loads on the
+      // next reload instead of being pinned to a stale cached page. Falls back
+      // to cache only when offline.
+      if (req.mode === "navigate") {
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.status === 200) cache.put(req, fresh.clone());
+          return fresh;
+        } catch {
+          return (
+            (await cache.match(req)) ||
+            (await cache.match("/")) ||
+            (await cache.match("/index.html")) ||
+            new Response("offline", { status: 503 })
+          );
+        }
+      }
+
+      // Hashed assets are immutable -> stale-while-revalidate is safe and fast.
       const cached = await cache.match(req);
       const network = fetch(req)
         .then((res) => {
@@ -34,18 +54,11 @@ self.addEventListener("fetch", (e) => {
           return res;
         })
         .catch(() => null);
-
       if (cached) {
-        e.waitUntil(network); // refresh in background
+        e.waitUntil(network);
         return cached;
       }
-      const net = await network;
-      if (net) return net;
-      if (req.mode === "navigate") {
-        const idx = (await cache.match("/")) || (await cache.match("/index.html"));
-        if (idx) return idx;
-      }
-      return new Response("offline", { status: 503 });
+      return (await network) || new Response("offline", { status: 503 });
     })(),
   );
 });
