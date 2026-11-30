@@ -1,0 +1,94 @@
+import { db, getSettings } from "./db";
+import type { Item, PriceChange } from "./types";
+
+// ~30 common kirana staples with PLACEHOLDER prices. The owner replaces prices
+// on first run via Owner mode. Aliases include English + romanised Hindi + some
+// Devanagari so both typed-script and spoken forms match.
+//
+// VERIFY: Romanised/Devanagari aliases below are common spellings I am reasonably
+// confident about, but a native speaker should confirm regional wording before a
+// real shop uses them. Spellings I am less sure of are tagged `// VERIFY:` inline.
+// The owner can add/remove aliases freely in the list editor, so these are seeds,
+// not final.
+
+type SeedItem = Omit<Item, "id" | "createdAt" | "updatedAt">;
+
+export const SEED_ITEMS: SeedItem[] = [
+  { name: "Sugar", aliases: ["cheeni", "chini", "shakkar", "चीनी"], baseUnit: "kg", pricePerUnit: 45, variantGroup: null },
+  { name: "Salt", aliases: ["namak", "नमक"], baseUnit: "kg", pricePerUnit: 25, variantGroup: null },
+  { name: "Wheat flour", aliases: ["atta", "gehu atta", "gehun", "आटा"], baseUnit: "kg", pricePerUnit: 42, variantGroup: null },
+  { name: "Gram flour", aliases: ["besan", "बेसन"], baseUnit: "kg", pricePerUnit: 95, variantGroup: null },
+  { name: "Semolina", aliases: ["suji", "sooji", "rava", "सूजी"], baseUnit: "kg", pricePerUnit: 55, variantGroup: null }, // VERIFY: rava vs sooji regional naming
+  { name: "Poha", aliases: ["poha", "chiwda", "पोहा"], baseUnit: "kg", pricePerUnit: 60, variantGroup: null }, // VERIFY: chiwda spelling/region
+
+  // Rice — a variant group: several grades the helper may need to choose between.
+  { name: "Basmati rice", aliases: ["basmati", "basmati chawal", "chawal", "chaawal", "चावल"], baseUnit: "kg", pricePerUnit: 110, variantGroup: "rice" },
+  { name: "Sona Masoori rice", aliases: ["sona masoori", "sona masuri", "chawal", "चावल"], baseUnit: "kg", pricePerUnit: 70, variantGroup: "rice" }, // VERIFY: Masoori vs Masuri
+  { name: "Idli rice", aliases: ["idli rice", "idli chawal", "chawal"], baseUnit: "kg", pricePerUnit: 65, variantGroup: "rice" },
+
+  // Dals
+  { name: "Toor dal", aliases: ["toor", "tur", "arhar", "arhar dal", "तूर दाल"], baseUnit: "kg", pricePerUnit: 140, variantGroup: "dal" },
+  { name: "Moong dal", aliases: ["moong", "mung", "moong dal", "मूंग दाल"], baseUnit: "kg", pricePerUnit: 120, variantGroup: "dal" },
+  { name: "Chana dal", aliases: ["chana", "chana dal", "चना दाल"], baseUnit: "kg", pricePerUnit: 95, variantGroup: "dal" },
+  { name: "Urad dal", aliases: ["urad", "urad dal", "उड़द दाल"], baseUnit: "kg", pricePerUnit: 130, variantGroup: "dal" },
+  { name: "Masoor dal", aliases: ["masoor", "masur", "masoor dal", "मसूर दाल"], baseUnit: "kg", pricePerUnit: 100, variantGroup: "dal" },
+
+  // Oils — a variant group: brands/types shown as a choice.
+  { name: "Mustard oil", aliases: ["sarson tel", "sarson ka tel", "mustard oil", "tel", "सरसों तेल"], baseUnit: "litre", pricePerUnit: 150, variantGroup: "oil" },
+  { name: "Refined oil", aliases: ["refined oil", "refined tel", "tel", "रिफाइंड तेल"], baseUnit: "litre", pricePerUnit: 135, variantGroup: "oil" },
+  { name: "Sunflower oil", aliases: ["sunflower oil", "surajmukhi tel", "tel"], baseUnit: "litre", pricePerUnit: 145, variantGroup: "oil" }, // VERIFY: surajmukhi spelling
+  { name: "Ghee", aliases: ["ghee", "desi ghee", "घी"], baseUnit: "litre", pricePerUnit: 600, variantGroup: null },
+
+  { name: "Milk", aliases: ["doodh", "dudh", "milk", "दूध"], baseUnit: "litre", pricePerUnit: 60, variantGroup: null },
+  { name: "Tea leaves", aliases: ["chai patti", "chai", "chaai", "tea", "चाय पत्ती"], baseUnit: "kg", pricePerUnit: 320, variantGroup: null },
+
+  // Spices
+  { name: "Turmeric powder", aliases: ["haldi", "haldi powder", "हल्दी"], baseUnit: "kg", pricePerUnit: 240, variantGroup: null },
+  { name: "Red chilli powder", aliases: ["lal mirch", "mirch", "mirchi", "लाल मिर्च"], baseUnit: "kg", pricePerUnit: 300, variantGroup: null },
+  { name: "Coriander powder", aliases: ["dhaniya", "dhania powder", "धनिया"], baseUnit: "kg", pricePerUnit: 180, variantGroup: null },
+  { name: "Cumin seeds", aliases: ["jeera", "zeera", "जीरा"], baseUnit: "kg", pricePerUnit: 400, variantGroup: null },
+  { name: "Mustard seeds", aliases: ["rai", "sarson", "राई"], baseUnit: "kg", pricePerUnit: 140, variantGroup: null },
+
+  // Vegetables (by weight)
+  { name: "Onion", aliases: ["pyaaz", "pyaz", "kanda", "onion", "प्याज"], baseUnit: "kg", pricePerUnit: 30, variantGroup: null }, // VERIFY: kanda (regional, Marathi/Deccan)
+  { name: "Potato", aliases: ["aloo", "alu", "batata", "potato", "आलू"], baseUnit: "kg", pricePerUnit: 28, variantGroup: null }, // VERIFY: batata (regional)
+  { name: "Tomato", aliases: ["tamatar", "tamaatar", "tomato", "टमाटर"], baseUnit: "kg", pricePerUnit: 35, variantGroup: null },
+  { name: "Garlic", aliases: ["lahsun", "lehsun", "garlic", "लहसुन"], baseUnit: "kg", pricePerUnit: 160, variantGroup: null },
+  { name: "Ginger", aliases: ["adrak", "ginger", "अदरक"], baseUnit: "kg", pricePerUnit: 120, variantGroup: null },
+
+  // Count items
+  { name: "Eggs", aliases: ["anda", "ande", "egg", "eggs", "अंडा"], baseUnit: "piece", pricePerUnit: 7, variantGroup: null },
+  { name: "Soap bar", aliases: ["sabun", "saboon", "soap", "साबुन"], baseUnit: "piece", pricePerUnit: 35, variantGroup: null },
+  { name: "Matchbox", aliases: ["maachis", "machis", "matchbox", "माचिस"], baseUnit: "piece", pricePerUnit: 2, variantGroup: null },
+];
+
+/**
+ * Populate the DB on first run only. Idempotent: does nothing if items exist.
+ * Returns the number of items seeded (0 if already populated).
+ */
+export async function seedIfEmpty(now = Date.now()): Promise<number> {
+  await getSettings(); // ensure settings row exists
+  const count = await db.items.count();
+  if (count > 0) return 0;
+
+  return db.transaction("rw", db.items, db.priceHistory, async () => {
+    let seeded = 0;
+    for (const s of SEED_ITEMS) {
+      const id = (await db.items.add({
+        ...s,
+        createdAt: now,
+        updatedAt: now,
+      })) as number;
+      const history: PriceChange = {
+        itemId: id,
+        oldPrice: null,
+        newPrice: s.pricePerUnit,
+        changedAt: now,
+        source: "seed",
+      };
+      await db.priceHistory.add(history);
+      seeded++;
+    }
+    return seeded;
+  });
+}

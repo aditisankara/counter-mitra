@@ -1,0 +1,21 @@
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secrets — never commit real API keys
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+*.log
+logs
+.vite
+
+# Test output
+coverage
+
+# TypeScript incremental build info
+*.tsbuildinfo

@@ -1,0 +1,66 @@
+import Dexie, { type Table } from "dexie";
+import type {
+  Item,
+  LabClip,
+  LookupLog,
+  MissingItem,
+  PriceChange,
+  Settings,
+} from "./types";
+
+/**
+ * One local database per phone. No login, no sync.
+ * Persistence is requested separately (see requestPersistentStorage) so prices
+ * survive reboots and are not evicted under storage pressure.
+ */
+export class CounterMitraDB extends Dexie {
+  items!: Table<Item, number>;
+  priceHistory!: Table<PriceChange, number>;
+  lookups!: Table<LookupLog, number>;
+  missing!: Table<MissingItem, number>;
+  labClips!: Table<LabClip, number>;
+  settings!: Table<Settings, string>;
+
+  constructor(name = "counter-mitra") {
+    super(name);
+    this.version(1).stores({
+      // Indexes only — Dexie stores the whole object regardless.
+      items: "++id, name, variantGroup, updatedAt",
+      priceHistory: "++id, itemId, changedAt",
+      lookups: "++id, at, outcome",
+      missing: "++id, &normalizedQuery, count, lastSeen",
+      labClips: "++id, recordedAt, judged",
+      settings: "id",
+    });
+  }
+}
+
+export const db = new CounterMitraDB();
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: "singleton",
+  ownerPinHash: null,
+  ownerPinSalt: null,
+  langPackId: "generic-indic-en",
+  recognitionAdapter: "wispr-rest",
+  confidenceThreshold: 0.62,
+  ownerLockMs: 5 * 60 * 1000,
+  schemaVersion: 1,
+};
+
+export async function getSettings(): Promise<Settings> {
+  const existing = await db.settings.get("singleton");
+  if (existing) return existing;
+  await db.settings.put(DEFAULT_SETTINGS);
+  return DEFAULT_SETTINGS;
+}
+
+/**
+ * Ask the browser to make storage persistent so IndexedDB isn't evicted.
+ * Returns the resulting persisted state (true if durable).
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (!("storage" in navigator) || !navigator.storage?.persist) return false;
+  if (await navigator.storage.persisted()) return true;
+  return navigator.storage.persist();
+}

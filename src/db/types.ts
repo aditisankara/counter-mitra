@@ -1,0 +1,134 @@
+// Core domain types. Everything lives on one phone (IndexedDB via Dexie).
+// Prices are always stored per BASE unit and only ever come from `Item.pricePerUnit`.
+
+/** Canonical base units. An item's price is per ONE of these. */
+export type BaseUnit = "kg" | "litre" | "piece";
+
+export interface Item {
+  id?: number;
+  /** Display name, in the owner's language/script. e.g. "Sugar" / "चीनी". */
+  name: string;
+  /**
+   * Alternative spellings the helper might say: brands, scripts, romanisations,
+   * English, common misspellings. Matching is fuzzy against these + `name`.
+   */
+  aliases: string[];
+  /** The unit `pricePerUnit` is quoted in. */
+  baseUnit: BaseUnit;
+  /** Price in whole/partial rupees for ONE baseUnit (e.g. rupees per kg). */
+  pricePerUnit: number;
+  /**
+   * Optional grouping key for variants shown as a choice, e.g. several oil
+   * brands or rice grades share "oil" / "rice". null = standalone item.
+   */
+  variantGroup?: string | null;
+  /** When the price was last set. Epoch ms. */
+  updatedAt: number;
+  createdAt: number;
+}
+
+/** One entry in an item's price-change history. Never deleted on price edits. */
+export interface PriceChange {
+  id?: number;
+  itemId: number;
+  oldPrice: number | null;
+  newPrice: number;
+  changedAt: number;
+  source: "seed" | "owner-voice" | "owner-typed" | "import";
+}
+
+export type LookupOutcome =
+  | "answered" // a single price was spoken/shown
+  | "multiple" // several variants offered as buttons
+  | "unknown" // item not recognised -> "ask the owner", logged as missing
+  | "silence" // nothing heard -> "say it again"
+  | "tap" // answered via the offline tap grid, not voice
+  | "error"; // recognition/network failure
+
+/** What the parser made of a transcript. Stored verbatim for the lab + audits. */
+export interface Interpretation {
+  kind: "lookup" | "update" | "confirm" | "cancel" | "unknown";
+  rawTranscript: string;
+  /** Romanised, lowercased, digit-normalised form the parser worked on. */
+  normalized: string;
+  itemText?: string;
+  matchedItemId?: number | null;
+  quantity?: number | null;
+  unit?: string | null;
+  /** Spoken price (for updates), in rupees. Never used to answer lookups. */
+  price?: number | null;
+  /** 0..1 confidence of the item match. Below threshold => unknown. */
+  confidence: number;
+}
+
+/** One lookup attempt, exportable as a spreadsheet for the lab/audit. */
+export interface LookupLog {
+  id?: number;
+  at: number;
+  rawTranscript: string;
+  interpretation: Interpretation;
+  confidence: number;
+  /** Mic-release to answer-shown, in ms. The <1.5s target is measured here. */
+  timeTakenMs: number;
+  outcome: LookupOutcome;
+  /** A repeat of the same query within 10s counts as a retry, not a new ask. */
+  isRetry: boolean;
+  /** Which recognition adapter produced the transcript. */
+  adapter: string;
+  detectedLanguage?: string | null;
+}
+
+/** An item a helper asked for that isn't in the list yet. */
+export interface MissingItem {
+  id?: number;
+  /** Normalised query used as the dedupe key. */
+  normalizedQuery: string;
+  /** The most recent raw transcript, for the owner to read. */
+  lastRawTranscript: string;
+  count: number;
+  firstSeen: number;
+  lastSeen: number;
+}
+
+/**
+ * A labelled recording from the lab page. Used to measure recognition + parser
+ * accuracy/speed, and to harvest real transcripts as parser test cases.
+ */
+export interface LabClip {
+  id?: number;
+  /** What the speaker was asked to say, e.g. "quarter kg sugar" / "paav kg cheeni". */
+  label: string;
+  /** Free notes: speaker, accent, background noise, device. */
+  note?: string;
+  /** Raw transcript Wispr returned (null until run). */
+  transcript: string | null;
+  detectedLanguage: string | null;
+  /** Browser round-trip latency, ms. The <1.5s target is judged here. */
+  elapsedMs: number | null;
+  /** Wispr's reported inference time, ms. */
+  serverTimeMs: number | null;
+  adapterId: string;
+  /** Human judgement of whether the transcript was right. */
+  judged: "unjudged" | "correct" | "wrong" | "partial";
+  recordedAt: number;
+  /** The captured WAV, kept for replay/re-run. */
+  audio?: Blob;
+}
+
+/** Single-row settings table. */
+export interface Settings {
+  id: "singleton";
+  /** PBKDF2/SHA-256 hash of the owner PIN. Never the PIN itself. */
+  ownerPinHash: string | null;
+  ownerPinSalt: string | null;
+  /** Active interpretation pack id (see src/lang). */
+  langPackId: string;
+  /** Active recognition adapter id (see src/recognition). */
+  recognitionAdapter: string;
+  /** Item-match confidence below which an item is "unknown". 0..1. */
+  confidenceThreshold: number;
+  /** Owner-mode auto-lock after this many ms of inactivity. */
+  ownerLockMs: number;
+  /** Rupee value shown is rounded to nearest rupee for speech + display. */
+  schemaVersion: number;
+}
