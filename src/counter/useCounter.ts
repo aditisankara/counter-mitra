@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { db, getSettings } from "../db/db";
+import type { Item, Interpretation, LookupLog } from "../db/types";
+import { getPack, type LangPack } from "../lang";
+import {
+  buildMatchIndex,
+  parse,
+  toBaseQuantity,
+  type ParseContext,
+  type ParseResult,
+} from "../parser";
+import {
+  makeAdapter,
+  type RecognitionAdapter,
+  type RecognitionController,
+} from "../recognition";
+import { Speaker, warmUpVoices } from "../speech/speak";
+import {
+  isRetry,
+  resolveForItem,
+  resolveLookup,
+  resolveTap,
+  type Resolved,
+} from "./resolve";
+
+export type Phase =
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "answered"
+  | "multiple"
+  | "unknown"
+  | "silence"
+  | "error";
+
+export interface CounterApi {
+  ready: boolean;
+  phase: Phase;
+  answer: Resolved | null;
+  candidates: Item[];
+  items: Item[];
+  online: boolean;
+  engineLabel: string;
+  errorText: string | null;
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+  pick: (item: Item) => Promise<void>;
+  tap: (item: Item) => Promise<void>;
+  reset: () => void;
+}
+
+export function useCounter(): CounterApi {
+  const [ready, setReady] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [answer, setAnswer] = useState<Resolved | null>(null);
+  const [candidates, setCandidates] = useState<Item[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [online, setOnline] = useState(
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  const [engineLabel, setEngineLabel] = useState("");
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const packRef = useRef<LangPack | null>(null);
+  const ctxRef = useRef<ParseContext | null>(null);
+  const speakerRef = useRef<Speaker | null>(null);
+  const adapterRef = useRef<RecognitionAdapter | null>(null);
+  const controllerRef = useRef<RecognitionController | null>(null);
+  const langsRef = useRef<string[] | undefined>(undefined);
+  const lastParseRef = useRef<ParseResult | null>(null);
+  const lastLogRef = useRef<{ normalized: string; at: number } | null>(null);
+
+  // Load data + build the engine once.
+  useEffect(() => {
+    (async () => {
+      const [allItems, settings] = await Promise.all([
+        db.items.toArray(),
+        getSettings(),
+      ]);
+      const pack = getPack(settings.langPackId);
+      packRef.current = pack;
+      ctxRef.current = {
+        pack,
+        index: buildMatchIndex(allItems, pack),
+        threshold: settings.confidenceThreshold,
+      };
+      speakerRef.current = new Speaker({ locales: pack.ttsLocales });
+      langsRef.current = pack.recognitionLanguages;
+      warmUpVoices();
+
+      // Pick the configured engine, falling back to browser Web Speech.
+      const primary = makeAdapter(settings.recognitionAdapter);
+      const usable = (await primary.isAvailable())
+        ? primary
+        : makeAdapter("web-speech");
+      adapterRef.current = usable;
+      setEngineLabel(usable.label);
+      setItems(allItems);
+      setReady(true);
+    })();
+
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  const reset = useCallback(() => {
+    speakerRef.current?.cancel();
+    setPhase("idle");
+    setAnswer(null);
+    setCandidates([]);
+    setErrorText(null);
+  }, []);
+
+  const logLookup = useCallback(
+    async (
+      parsed: ParseResult | null,
+      r: Resolved,
+      timeTakenMs: number,
+      detectedLanguage: string | null,
+    ) => {
+      const normalized = parsed?.normalized ?? "";
+      const at = Date.now();
+      const retry = isRetry(
+        lastLogRef.current?.normalized ?? null,
+        lastLogRef.current?.at ?? null,
+        { normalized, at },
+      );
+      const interpretation: Interpretation = {
+        kind: parsed?.kind ?? "unknown",
+        rawTranscript: parsed?.raw ?? "",
+        normalized,
+        itemText: parsed?.itemText ?? undefined,
+        matchedItemId: parsed?.matched?.id ?? null,
+        quantity: parsed?.quantity ?? null,
+        unit: parsed?.unit ?? null,
+        price: r.priceRupees,
+        confidence: parsed?.confidence ?? 0,
+      };
+      const log: LookupLog = {
+        at,
+        rawTranscript: parsed?.raw ?? "",
+        interpretation,
+        confidence: parsed?.confidence ?? 0,
+        timeTakenMs,
+        outcome: r.outcome,
+        isRetry: retry,
+        adapter: adapterRef.current?.id ?? "unknown",
+        detectedLanguage,
+      };
+      await db.lookups.add(log);
+      lastLogRef.current = { normalized, at };
+
+      // Record unknown items for the owner's "missing items" screen.
+      if (r.outcome === "unknown" && parsed?.itemText) {
+        const key = parsed.itemText;
+        const existing = await db.missing.where("normalizedQuery").equals(key).first();
+        if (existing?.id != null) {
+          await db.missing.update(existing.id, {
+            count: existing.count + 1,
+            lastSeen: at,
+            lastRawTranscript: parsed.raw,
+          });
+        } else {
+          await db.missing.add({
+            normalizedQuery: key,
+            lastRawTranscript: parsed.raw,
+            count: 1,
+            firstSeen: at,
+            lastSeen: at,
+          });
+        }
+      }
+    },
+    [],
+  );
+
+  const start = useCallback(async () => {
+    if (!ready || !adapterRef.current) return;
+    setErrorText(null);
+    setAnswer(null);
+    setCandidates([]);
+    try {
+      const controller = adapterRef.current.create();
+      controllerRef.current = controller;
+      await controller.start({ languages: langsRef.current });
+      setPhase("listening");
+    } catch (e) {
+      controllerRef.current = null;
+      setErrorText(String(e));
+      setPhase("error");
+    }
+  }, [ready]);
+
+  const stop = useCallback(async () => {
+    const controller = controllerRef.current;
+    if (!controller) return;
+    controllerRef.current = null;
+    setPhase("thinking");
+    const t0 = performance.now();
+    try {
+      const result = await controller.stop();
+      const took = Math.round(performance.now() - t0);
+      const pack = packRef.current!;
+      const speaker = speakerRef.current!;
+
+      if (!result.transcript) {
+        setPhase("silence");
+        void speaker.speak(pack.phrases.sayAgain);
+        await logLookup(null, {
+          outcome: "silence", item: null, candidates: [], priceRupees: null,
+          quantityInBase: null, quantityLabel: null, phrase: pack.phrases.sayAgain,
+        }, took, result.detectedLanguage);
+        return;
+      }
+
+      const parsed = parse(result.transcript, ctxRef.current!);
+      lastParseRef.current = parsed;
+      const r = resolveLookup(parsed, items, pack);
+
+      setAnswer(r);
+      if (r.outcome === "multiple") {
+        setCandidates(r.candidates);
+        setPhase("multiple");
+      } else if (r.outcome === "answered") {
+        setPhase("answered");
+      } else {
+        setPhase("unknown");
+      }
+      void speaker.speak(r.phrase);
+      await logLookup(parsed, r, took, result.detectedLanguage);
+    } catch (e) {
+      setErrorText(String(e));
+      setPhase("error");
+    }
+  }, [items, logLookup]);
+
+  const pick = useCallback(
+    async (item: Item) => {
+      const pack = packRef.current!;
+      const lp = lastParseRef.current;
+      const qtyBase = toBaseQuantity(lp?.quantity ?? null, lp?.unit ?? null, item.baseUnit);
+      const r = resolveForItem(
+        item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, pack, "answered",
+      );
+      setAnswer(r);
+      setCandidates([]);
+      setPhase("answered");
+      void speakerRef.current?.speak(r.phrase);
+      await logLookup(lp, r, 0, null);
+    },
+    [logLookup],
+  );
+
+  const tap = useCallback(
+    async (item: Item) => {
+      const pack = packRef.current!;
+      const r = resolveTap(item, pack);
+      setAnswer(r);
+      setCandidates([]);
+      setPhase("answered");
+      void speakerRef.current?.speak(r.phrase);
+      await logLookup(null, r, 0, null);
+    },
+    [logLookup],
+  );
+
+  return {
+    ready, phase, answer, candidates, items, online, engineLabel, errorText,
+    start, stop, pick, tap, reset,
+  };
+}

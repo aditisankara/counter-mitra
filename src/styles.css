@@ -177,3 +177,150 @@ button:disabled { opacity: 0.5; cursor: default; }
 .clip-actions audio { height: 32px; max-width: 180px; }
 
 .placeholder { text-align: center; padding: 48px 16px; }
+
+/* ===== Counter screen ===== */
+.counter {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 54px);
+  gap: 10px;
+  padding-bottom: 8px;
+}
+.offline-banner {
+  background: #4a2a12;
+  color: #ffd9a8;
+  border: 1px solid #7a481f;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.display {
+  flex: 1 1 auto;
+  min-height: 26vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 18px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  transition: background 0.15s, border-color 0.15s;
+}
+.status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.big-icon { font-size: 54px; line-height: 1; }
+.status-label { font-size: 22px; font-weight: 600; padding: 0 12px; }
+
+.answer { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.answer-item { font-size: 26px; font-weight: 600; }
+.answer-price { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -2px; }
+.answer-qty { font-size: 18px; }
+
+/* State colours — display + button share the class. */
+.s-idle { }
+.s-listen { border-color: var(--err); background: #3a1414; }
+.s-think { border-color: var(--slow); background: #3a3012; }
+.s-answer { border-color: var(--ok); background: #113524; }
+.s-multiple { border-color: #4a7bd0; background: #142338; }
+.s-unknown { border-color: var(--slow); background: #40260f; }
+.s-silence { border-color: var(--slow); background: #3a3012; }
+.s-error { border-color: var(--err); background: #3a1414; }
+
+.hold-btn {
+  flex: 0 0 auto;
+  height: 60vh;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border: none;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+  touch-action: none;
+  user-select: none;
+}
+.hold-btn.s-listen { background: var(--err); color: #fff; animation: pulse 0.9s infinite; }
+.hold-btn.s-think { background: var(--slow); color: #201800; }
+.hold-btn:disabled { opacity: 0.85; }
+.hold-icon { font-size: 76px; line-height: 1; }
+.hold-label { font-size: 26px; }
+
+.counter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.counter-foot button { font-size: 15px; padding: 12px 14px; }
+.counter-foot .engine { font-size: 12px; text-align: center; flex: 1; }
+
+/* Variant choice */
+.variants { width: 100%; padding: 12px; }
+.variant-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+.variant-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.variant-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 18px;
+  font-size: 22px;
+  font-weight: 600;
+  background: #15271f;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.variant-btn .v-price { color: var(--ok); font-size: 18px; }
+
+/* ===== Tap grid ===== */
+.tapgrid-head, .setup .tapgrid-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 2px;
+  font-weight: 600;
+}
+.back { padding: 8px 12px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.grid-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 18px 14px;
+  border-radius: 14px;
+  background: #15271f;
+  border: 1px solid var(--line);
+}
+.gi-name { font-size: 18px; font-weight: 600; }
+.gi-price { font-size: 26px; font-weight: 800; color: var(--ok); }
+.gi-unit { font-size: 13px; color: var(--muted); }
+
+/* ===== Setup check ===== */
+.setup { padding-bottom: 20px; }
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px;
+  margin: 10px 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 17px;
+}
+.check-row.pass { border-color: var(--ok); }
+.check-row.fail { border-color: var(--err); }
+.check-icon { font-size: 22px; width: 24px; text-align: center; }
+.check-row.pass .check-icon { color: var(--ok); }
+.check-row.fail .check-icon { color: var(--err); }
+.check-note { font-size: 12px; margin-left: auto; max-width: 45%; text-align: right; }
+.big-action { width: 100%; padding: 18px; font-size: 18px; margin-top: 16px; }

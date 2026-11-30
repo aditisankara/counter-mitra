@@ -20,8 +20,19 @@ Recognition sits behind a **swappable adapter**, so the engine is a config choic
 Any cloud engine means voice audio leaves the phone; only the tap grid is fully
 on-device. Sarvam keeps audio in India.
 
-> **Status:** Milestone 1 complete (lab recorder + data layer + recognition
-> adapters). Parser (M2), counter screen (M3), owner mode (M4), polish (M5) follow.
+> **Status:** Milestones 1–3 complete — lab recorder + data layer, the parser
+> (99 tests), and the counter screen (voice lookup, tap-grid fallback, setup
+> check, installable PWA). Owner mode (M4) and polish (M5) follow.
+
+## Using it (counter)
+
+Open the app (the **Counter** screen is the default). Hold the big button, say an
+item and quantity in the shop's language ("quarter kg sugar" / "paav kg cheeni"),
+and release — the phone speaks the price and shows it in large digits. No quantity
+gives the per-unit price. Several matches (oil brands, rice grades) appear as
+buttons. Unknown items say "ask the owner" and are logged. No signal or repeated
+failures → use the **Tap grid** (works fully offline). **Setup** tests the mic,
+engine, and speaker. Add to home screen to install it.
 
 ---
 

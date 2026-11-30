@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { requestPersistentStorage } from "./db/db";
 import { seedIfEmpty } from "./db/seed";
 import LabPage from "./lab/LabPage";
+import CounterScreen from "./counter/CounterScreen";
 
-// Views grow over the milestones. M1 ships the Lab. Counter + Owner come next.
-type View = "lab" | "counter" | "owner";
+// The counter is the helper's default screen. Lab + Owner are secondary.
+type View = "counter" | "lab" | "owner";
 
 function currentView(): View {
   const h = window.location.hash.replace("#", "");
-  return h === "counter" || h === "owner" ? h : "lab";
+  return h === "lab" || h === "owner" ? h : "counter";
 }
 
 export default function App() {
@@ -38,10 +39,8 @@ export default function App() {
         <span className="boot muted">{boot}</span>
       </nav>
 
+      {view === "counter" && <CounterScreen />}
       {view === "lab" && <LabPage />}
-      {view === "counter" && (
-        <Placeholder title="Counter screen" milestone="Milestone 3" />
-      )}
       {view === "owner" && (
         <Placeholder title="Owner mode" milestone="Milestone 4" />
       )}
