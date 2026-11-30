@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
 import type { Item } from "../../db/types";
-import { getPack, type LangPack } from "../../lang";
+import { getPack, universalPack, type LangPack } from "../../lang";
 import { buildMatchIndex, parse, type ParseContext } from "../../parser";
 import {
   makeAdapter,
@@ -32,8 +32,9 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
     (async () => {
       const [items, settings] = await Promise.all([db.items.toArray(), getSettings()]);
       const pack = getPack(settings.langPackId);
-      packRef.current = pack;
-      ctxRef.current = { pack, index: buildMatchIndex(items, pack), threshold: settings.confidenceThreshold };
+      packRef.current = pack; // for the confirm/update phrases
+      const up = universalPack();
+      ctxRef.current = { pack: up, index: buildMatchIndex(items, up), threshold: settings.confidenceThreshold };
       itemsRef.current = new Map(items.filter((i) => i.id != null).map((i) => [i.id as number, i]));
       speakerRef.current = new Speaker({ locales: pack.ttsLocales });
       langsRef.current = pack.recognitionLanguages;

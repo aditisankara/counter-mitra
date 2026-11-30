@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
-import { getPack, responseFor, type LangPack, type ResponseLocale } from "../lang";
+import { getPack, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
 import {
   buildMatchIndex,
   parse,
@@ -89,10 +89,13 @@ export function useCounter(): CounterApi {
         getSettings(),
       ]);
       const pack = getPack(settings.langPackId);
-      packRef.current = pack;
+      packRef.current = pack; // response fallback + default TTS voice
+      // Parse with the UNIVERSAL lexicon so numbers/units in any installed
+      // language are read regardless of the selected pack.
+      const up = universalPack();
       ctxRef.current = {
-        pack,
-        index: buildMatchIndex(allItems, pack),
+        pack: up,
+        index: buildMatchIndex(allItems, up),
         threshold: settings.confidenceThreshold,
       };
       speakerRef.current = new Speaker({ locales: pack.ttsLocales });
