@@ -20,9 +20,20 @@ Recognition sits behind a **swappable adapter**, so the engine is a config choic
 Any cloud engine means voice audio leaves the phone; only the tap grid is fully
 on-device. Sarvam keeps audio in India.
 
-> **Status:** Milestones 1–3 complete — lab recorder + data layer, the parser
-> (99 tests), and the counter screen (voice lookup, tap-grid fallback, setup
-> check, installable PWA). Owner mode (M4) and polish (M5) follow.
+> **Status:** Milestones 1–4 complete — lab recorder + data layer, the parser,
+> the counter screen (voice lookup, tap-grid fallback, setup check, installable
+> PWA), and owner mode (PIN, voice/typed price updates, missing items, history,
+> import/export). 109 tests. Polish + README pass (M5) follows.
+
+## Owner mode
+
+Open **Owner** and set a PIN (stored hashed on the phone; auto-locks after 5
+minutes). Update prices by voice ("sugar is now forty eight" → the app repeats it
+→ confirm), or type them in the list editor. The **Missing** tab lists items
+helpers asked for that aren't stocked, with one-tap add as a new item or an alias.
+**Data** exports/imports the price list (JSON) and exports the lookup log (CSV).
+**History** shows every price change. Helpers (the counter screen) can never
+change prices.
 
 ## Using it (counter)
 

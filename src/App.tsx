@@ -3,6 +3,7 @@ import { requestPersistentStorage } from "./db/db";
 import { seedIfEmpty } from "./db/seed";
 import LabPage from "./lab/LabPage";
 import CounterScreen from "./counter/CounterScreen";
+import OwnerMode from "./owner/OwnerMode";
 
 // The counter is the helper's default screen. Lab + Owner are secondary.
 type View = "counter" | "lab" | "owner";
@@ -41,18 +42,7 @@ export default function App() {
 
       {view === "counter" && <CounterScreen />}
       {view === "lab" && <LabPage />}
-      {view === "owner" && (
-        <Placeholder title="Owner mode" milestone="Milestone 4" />
-      )}
-    </div>
-  );
-}
-
-function Placeholder({ title, milestone }: { title: string; milestone: string }) {
-  return (
-    <div className="placeholder card">
-      <h2>{title}</h2>
-      <p className="muted">Coming in {milestone}.</p>
+      {view === "owner" && <OwnerMode />}
     </div>
   );
 }
