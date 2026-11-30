@@ -22,6 +22,7 @@ import {
   resolveTap,
   type Resolved,
 } from "./resolve";
+import { llmAvailable, llmResolve } from "./llmResolver";
 
 export type Phase =
   | "idle"
@@ -29,6 +30,7 @@ export type Phase =
   | "thinking"
   | "answered"
   | "multiple"
+  | "suggest"
   | "unknown"
   | "silence"
   | "error";
@@ -46,6 +48,10 @@ export interface CounterApi {
   stop: () => Promise<void>;
   pick: (item: Item) => Promise<void>;
   tap: (item: Item) => Promise<void>;
+  /** Accept an LLM-suggested item (phase "suggest"). */
+  confirmSuggestion: () => Promise<void>;
+  /** Reject the suggestion -> unknown. */
+  rejectSuggestion: () => Promise<void>;
   reset: () => void;
 }
 
@@ -69,6 +75,10 @@ export function useCounter(): CounterApi {
   const langsRef = useRef<string[] | undefined>(undefined);
   const lastParseRef = useRef<ParseResult | null>(null);
   const lastLogRef = useRef<{ normalized: string; at: number } | null>(null);
+  const llmReadyRef = useRef(false);
+  const suggestionRef = useRef<
+    { resolved: Resolved; parsed: ParseResult; took: number; lang: string | null } | null
+  >(null);
 
   // Load data + build the engine once.
   useEffect(() => {
@@ -96,6 +106,7 @@ export function useCounter(): CounterApi {
       adapterRef.current = usable;
       setEngineLabel(usable.label);
       setItems(allItems);
+      llmAvailable().then((v) => (llmReadyRef.current = v));
       setReady(true);
     })();
 
@@ -123,6 +134,7 @@ export function useCounter(): CounterApi {
       r: Resolved,
       timeTakenMs: number,
       detectedLanguage: string | null,
+      llmAssisted = false,
     ) => {
       const normalized = parsed?.normalized ?? "";
       const at = Date.now();
@@ -152,6 +164,7 @@ export function useCounter(): CounterApi {
         isRetry: retry,
         adapter: adapterRef.current?.id ?? "unknown",
         detectedLanguage,
+        llmAssisted,
       };
       await db.lookups.add(log);
       lastLogRef.current = { normalized, at };
@@ -223,17 +236,38 @@ export function useCounter(): CounterApi {
       lastParseRef.current = parsed;
       const r = resolveLookup(parsed, items, pack);
 
-      setAnswer(r);
-      if (r.outcome === "multiple") {
+      if (r.outcome === "answered") {
+        setAnswer(r);
+        setPhase("answered");
+        void speaker.speak(r.phrase);
+        await logLookup(parsed, r, took, result.detectedLanguage);
+      } else if (r.outcome === "multiple") {
+        setAnswer(r);
         setCandidates(r.candidates);
         setPhase("multiple");
-      } else if (r.outcome === "answered") {
-        setPhase("answered");
+        void speaker.speak(r.phrase);
+        await logLookup(parsed, r, took, result.detectedLanguage);
       } else {
+        // Unknown to the deterministic parser. Optional LLM fallback (online only):
+        // it suggests ONE existing item, which the helper then confirms.
+        if (navigator.onLine && llmReadyRef.current && parsed.itemText) {
+          const sug = await llmResolve(result.transcript, items);
+          const item = sug ? items.find((i) => i.id === sug.itemId) : undefined;
+          if (item) {
+            const qtyBase = toBaseQuantity(parsed.quantity, parsed.unit, item.baseUnit);
+            const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, pack, "answered");
+            suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage };
+            setAnswer(sr);
+            setPhase("suggest");
+            void speaker.speak(`${item.name}?`);
+            return; // logging deferred to confirm / reject
+          }
+        }
+        setAnswer(r);
         setPhase("unknown");
+        void speaker.speak(r.phrase);
+        await logLookup(parsed, r, took, result.detectedLanguage);
       }
-      void speaker.speak(r.phrase);
-      await logLookup(parsed, r, took, result.detectedLanguage);
     } catch (e) {
       setErrorText(String(e));
       setPhase("error");
@@ -270,8 +304,32 @@ export function useCounter(): CounterApi {
     [logLookup],
   );
 
+  const confirmSuggestion = useCallback(async () => {
+    const s = suggestionRef.current;
+    if (!s) return;
+    suggestionRef.current = null;
+    setPhase("answered");
+    void speakerRef.current?.speak(s.resolved.phrase);
+    await logLookup(s.parsed, s.resolved, s.took, s.lang, true);
+  }, [logLookup]);
+
+  const rejectSuggestion = useCallback(async () => {
+    const s = suggestionRef.current;
+    if (!s) return;
+    suggestionRef.current = null;
+    const pack = packRef.current!;
+    const unknown: Resolved = {
+      outcome: "unknown", item: null, candidates: [], priceRupees: null,
+      quantityInBase: null, quantityLabel: null, phrase: pack.phrases.unknown,
+    };
+    setAnswer(unknown);
+    setPhase("unknown");
+    void speakerRef.current?.speak(pack.phrases.unknown);
+    await logLookup(s.parsed, unknown, s.took, s.lang);
+  }, [logLookup]);
+
   return {
     ready, phase, answer, candidates, items, online, engineLabel, errorText,
-    start, stop, pick, tap, reset,
+    start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }

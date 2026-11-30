@@ -76,6 +76,8 @@ export interface LookupLog {
   /** Which recognition adapter produced the transcript. */
   adapter: string;
   detectedLanguage?: string | null;
+  /** True when an LLM fallback suggested the item (and the helper confirmed it). */
+  llmAssisted?: boolean;
 }
 
 /** An item a helper asked for that isn't in the list yet. */

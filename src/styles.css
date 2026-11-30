@@ -217,6 +217,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .answer-price { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -2px; }
 .answer-qty { font-size: 18px; }
 
+.suggest { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; width: 100%; }
+.suggest-q { font-size: 18px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.suggest-item { font-size: 34px; font-weight: 700; }
+.suggest-price { font-size: 18px; }
+.suggest .confirm-actions { margin-top: 12px; width: 100%; max-width: 360px; }
+
 /* State colours — display + button share the class. */
 .s-idle { }
 .s-listen { border-color: var(--err); background: #3a1414; }

@@ -14,6 +14,7 @@ const STATE: Record<Phase, { cls: string; icon: string; label: string }> = {
   thinking: { cls: "s-think", icon: "…", label: "…" },
   answered: { cls: "s-answer", icon: "✓", label: "" },
   multiple: { cls: "s-multiple", icon: "?", label: "Which one?" },
+  suggest: { cls: "s-multiple", icon: "🤖", label: "Did you mean…?" },
   unknown: { cls: "s-unknown", icon: "✋", label: "Ask the owner" },
   silence: { cls: "s-silence", icon: "↻", label: "Say it again" },
   error: { cls: "s-error", icon: "!", label: "Try again" },
@@ -30,6 +31,7 @@ export default function CounterScreen() {
       listening: sounds.listen,
       answered: sounds.answer,
       multiple: sounds.multiple,
+      suggest: sounds.multiple,
       unknown: sounds.unknown,
       silence: sounds.silence,
     };
@@ -69,6 +71,20 @@ export default function CounterScreen() {
             qty={a.quantityLabel}
             unit={a.item.baseUnit}
           />
+        ) : c.phase === "suggest" && a?.item ? (
+          <div className="suggest">
+            <div className="suggest-q">
+              <span className="big-icon">🤖</span> Did you mean
+            </div>
+            <div className="suggest-item">{a.item.name}?</div>
+            <div className="suggest-price muted">
+              ₹{a.priceRupees} {a.quantityLabel ? `for ${a.quantityLabel}` : `per ${a.item.baseUnit}`}
+            </div>
+            <div className="confirm-actions">
+              <button className="secondary big-action" onClick={() => void c.confirmSuggestion()}>✓ Yes</button>
+              <button className="big-action" onClick={() => void c.rejectSuggestion()}>✗ No</button>
+            </div>
+          </div>
         ) : c.phase === "multiple" ? (
           <div className="variants">
             <div className="variant-title">

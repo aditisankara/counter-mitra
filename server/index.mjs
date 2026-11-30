@@ -28,6 +28,15 @@ const WISPR_URL =
   process.env.WISPRFLOW_REST_URL ||
   "https://platform-api.wisprflow.ai/api/v1/dash/api";
 
+// Optional LLM fallback for item resolution (OpenAI-compatible chat endpoint).
+// OFF unless both a base URL and a key are set. Works with OpenAI, Groq, Sarvam's
+// OpenAI-compatible endpoint, a local Ollama, etc. It only ever picks an existing
+// item id — never a price, never a new item.
+const LLM_URL = process.env.LLM_BASE_URL || "";
+const LLM_KEY = process.env.LLM_API_KEY || "";
+const LLM_MODEL = process.env.LLM_MODEL || "gpt-4o-mini";
+const LLM_ON = Boolean(LLM_URL && LLM_KEY);
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "40mb" })); // base64 WAV
@@ -38,9 +47,88 @@ app.get("/api/health", (_req, res) => {
     engines: {
       sarvam: { hasKey: Boolean(SARVAM_KEY), model: SARVAM_MODEL },
       wispr: { hasKey: Boolean(WISPR_KEY) },
+      llm: { configured: LLM_ON, model: LLM_ON ? LLM_MODEL : null },
     },
   });
 });
+
+/**
+ * POST /api/resolve  (optional LLM fallback — only hit when the deterministic
+ * parser returns "unknown").
+ * body: { transcript, items: [{ id, name, aliases }] }
+ * resp: { itemId: number|null, confidence: 0..1 }
+ * The model maps the request to ONE existing item id or null. It never returns a
+ * price and never invents an item.
+ */
+app.post("/api/resolve", async (req, res) => {
+  if (!LLM_ON) {
+    return res.status(503).json({ error: "no_llm", message: "LLM fallback not configured." });
+  }
+  const { transcript, items } = req.body || {};
+  if (!transcript || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: "bad_request", message: "Need transcript + items." });
+  }
+
+  const list = items
+    .slice(0, 300)
+    .map((it) => {
+      const al = Array.isArray(it.aliases) ? it.aliases.slice(0, 6).join(", ") : "";
+      return `${it.id}: ${it.name}${al ? ` (${al})` : ""}`;
+    })
+    .join("\n");
+
+  const system =
+    "You match a customer's spoken grocery request to exactly ONE item from the " +
+    "shop's fixed list, or none. The request may be in any Indian language or " +
+    "romanised script. Reply with ONLY compact JSON and nothing else: " +
+    '{"itemId": <number from the list, or null>, "confidence": <0..1>}. ' +
+    "Use null when nothing clearly matches. Never invent items. Never output a price.";
+  const user = `Shop items:\n${list}\n\nRequest: "${String(transcript).slice(0, 200)}"\nJSON:`;
+
+  try {
+    const r = await fetch(`${LLM_URL.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${LLM_KEY}` },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        temperature: 0,
+        max_tokens: 40,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => "");
+      return res.status(502).json({ error: "llm_error", message: t.slice(0, 300) });
+    }
+    const data = await r.json();
+    const text = data.choices?.[0]?.message?.content ?? "";
+    const parsed = parseLlmJson(text);
+    // Only return an id that is actually in the list.
+    const valid = parsed && parsed.itemId != null && items.some((it) => it.id === parsed.itemId);
+    return res.json(valid ? parsed : { itemId: null, confidence: 0 });
+  } catch (err) {
+    return res.status(502).json({ error: "proxy_error", message: String(err?.message ?? err) });
+  }
+});
+
+function parseLlmJson(text) {
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]);
+    const id = o.itemId == null ? null : Number(o.itemId);
+    const c = Number(o.confidence);
+    return {
+      itemId: Number.isFinite(id) ? id : null,
+      confidence: Number.isFinite(c) ? Math.max(0, Math.min(1, c)) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * POST /api/sarvam
@@ -181,5 +269,8 @@ app.listen(PORT, () => {
   );
   console.log(
     `[counter-mitra] Wispr ${WISPR_KEY ? "key loaded" : "no key (optional)"}`,
+  );
+  console.log(
+    `[counter-mitra] LLM fallback ${LLM_ON ? `ON (${LLM_MODEL})` : "off (optional)"}`,
   );
 });
