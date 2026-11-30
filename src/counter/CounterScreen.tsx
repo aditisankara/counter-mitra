@@ -66,7 +66,7 @@ export default function CounterScreen() {
       <div className={`display ${st.cls}`}>
         {c.phase === "answered" && a?.item ? (
           <AnswerView
-            name={a.item.name}
+            name={a.displayName ?? a.item.name}
             price={a.priceRupees ?? 0}
             qty={a.quantityLabel}
             unit={a.item.baseUnit}
@@ -76,7 +76,7 @@ export default function CounterScreen() {
             <div className="suggest-q">
               <span className="big-icon">🤖</span> Did you mean
             </div>
-            <div className="suggest-item">{a.item.name}?</div>
+            <div className="suggest-item">{a.displayName ?? a.item.name}?</div>
             <div className="suggest-price muted">
               ₹{a.priceRupees} {a.quantityLabel ? `for ${a.quantityLabel}` : `per ${a.item.baseUnit}`}
             </div>

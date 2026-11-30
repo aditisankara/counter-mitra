@@ -2,24 +2,22 @@ import { useEffect, useState } from "react";
 import { getSettings } from "../db/db";
 import { makeAdapter } from "../recognition";
 
-// Short, glanceable labels for the active engines.
 const STT_LABEL: Record<string, string> = {
   sarvam: "Sarvam",
   "web-speech": "Web Speech",
   "wispr-rest": "Wispr",
   mock: "Mock",
 };
-// "cloud" engines get the accent dot; on-device get a muted dot.
 const CLOUD = new Set(["sarvam", "wispr-rest"]);
 
 /**
- * Tiny corner badge showing which engines are actually in play, so you can
- * confirm at a glance whether Sarvam or the browser is doing recognition.
- * STT reflects the resolved adapter (configured engine, or the Web Speech
- * fallback when it's unavailable). TTS is always the device voice.
+ * Tiny corner badge showing which engines are actually in play. STT reflects the
+ * resolved adapter (configured, or the Web Speech fallback). TTS shows "Sarvam"
+ * when Sarvam TTS is configured (real regional voice), else the device voice.
  */
 export default function EngineBadge() {
   const [stt, setStt] = useState<string | null>(null);
+  const [tts, setTts] = useState<"Sarvam" | "Device" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,13 +26,20 @@ export default function EngineBadge() {
       const primary = makeAdapter(s.recognitionAdapter);
       const id = (await primary.isAvailable()) ? primary.id : "web-speech";
       if (!cancelled) setStt(id);
+      try {
+        const res = await fetch("/api/health");
+        const data = res.ok
+          ? ((await res.json()) as { engines?: { tts?: { configured?: boolean } } })
+          : null;
+        if (!cancelled) setTts(data?.engines?.tts?.configured ? "Sarvam" : "Device");
+      } catch {
+        if (!cancelled) setTts("Device");
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
-
-  const ttsOk = typeof window !== "undefined" && "speechSynthesis" in window;
 
   return (
     <div className="engine-badge" title="Which engines are active">
@@ -44,9 +49,9 @@ export default function EngineBadge() {
         {stt ? STT_LABEL[stt] ?? stt : "…"}
       </span>
       <span className="eb-item">
-        <i className="eb-dot device" />
+        <i className={`eb-dot ${tts === "Sarvam" ? "cloud" : "device"}`} />
         <span className="eb-k">TTS</span>
-        {ttsOk ? "Device" : "—"}
+        {tts ?? "…"}
       </span>
     </div>
   );

@@ -16,6 +16,26 @@ export interface Resolved {
   quantityLabel: string | null;
   /** Phrase to speak AND show. */
   phrase: string;
+  /** Item name in the reply language (its native-script alias), else item.name. */
+  displayName?: string;
+}
+
+// Unicode block per language, used to pick an item's native-script alias.
+const SCRIPT_RE: Record<string, RegExp> = {
+  kn: /[ಀ-೿]/,
+  hi: /[ऀ-ॿ]/,
+  ta: /[஀-௿]/,
+  te: /[ఀ-౿]/,
+};
+
+/** The item's name in `langCode`'s script (from its aliases), or the English name. */
+export function localizedName(item: Item, langCode: string): string {
+  const re = SCRIPT_RE[langCode];
+  if (re) {
+    const match = item.aliases.find((a) => re.test(a));
+    if (match) return match;
+  }
+  return item.name;
 }
 
 /** Fill {item} {price} {unit} placeholders in a pack phrase. */
@@ -45,6 +65,7 @@ export function resolveLookup(
   parse: ParseResult,
   items: Item[],
   pack: LangPack,
+  langCode = "en",
 ): Resolved {
   const map = byId(items);
   const base: Resolved = {
@@ -64,7 +85,7 @@ export function resolveLookup(
   if (parse.kind === "lookup" && parse.matched) {
     const item = map.get(parse.matched.id);
     if (!item) return base;
-    return resolveForItem(item, parse.quantity, parse.unit, parse.quantityInBase, pack, "answered");
+    return resolveForItem(item, parse.quantity, parse.unit, parse.quantityInBase, pack, "answered", langCode);
   }
 
   // Anything else (unknown item, or a non-lookup heard at the counter) -> unknown.
@@ -79,7 +100,9 @@ export function resolveForItem(
   quantityInBase: number | null,
   pack: LangPack,
   outcome: LookupOutcome,
+  langCode = "en",
 ): Resolved {
+  const name = localizedName(item, langCode);
   const hasQty = quantityInBase != null;
   const price = hasQty
     ? computeLookupRupees(item.pricePerUnit, quantityInBase)
@@ -88,17 +111,17 @@ export function resolveForItem(
     ? `${quantity}${unit ? ` ${unit}` : ` ${item.baseUnit}`}`
     : null;
   const phrase = hasQty
-    ? fillPhrase(pack.phrases.price, { item: item.name, price })
-    : fillPhrase(pack.phrases.perUnit, { item: item.name, price, unit: item.baseUnit });
+    ? fillPhrase(pack.phrases.price, { item: name, price })
+    : fillPhrase(pack.phrases.perUnit, { item: name, price, unit: item.baseUnit });
   return {
-    outcome, item, candidates: [], priceRupees: price,
+    outcome, item, displayName: name, candidates: [], priceRupees: price,
     quantityInBase: quantityInBase ?? null, quantityLabel, phrase,
   };
 }
 
 /** Tap-grid pick: always the per-unit price (offline, no quantity). */
-export function resolveTap(item: Item, pack: LangPack): Resolved {
-  return resolveForItem(item, null, null, null, pack, "tap");
+export function resolveTap(item: Item, pack: LangPack, langCode = "en"): Resolved {
+  return resolveForItem(item, null, null, null, pack, "tap", langCode);
 }
 
 /** A repeat of the same normalised query within 10s counts as a retry. */

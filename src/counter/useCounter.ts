@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
-import { getPack, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
+import { baseLang, getPack, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
 import {
   buildMatchIndex,
   parse,
@@ -245,6 +245,7 @@ export function useCounter(): CounterApi {
       });
       lastResponseRef.current = resp;
       const respPack = { ...pack, phrases: resp.phrases };
+      const replyCode = baseLang(langForReply) || "en"; // item-name language
 
       if (!result.transcript) {
         setPhase("silence");
@@ -258,7 +259,7 @@ export function useCounter(): CounterApi {
 
       const parsed = parse(result.transcript, ctxRef.current!);
       lastParseRef.current = parsed;
-      const r = resolveLookup(parsed, items, respPack);
+      const r = resolveLookup(parsed, items, respPack, replyCode);
 
       if (r.outcome === "answered") {
         setAnswer(r);
@@ -279,7 +280,7 @@ export function useCounter(): CounterApi {
           const item = sug ? items.find((i) => i.id === sug.itemId) : undefined;
           if (item) {
             const qtyBase = toBaseQuantity(parsed.quantity, parsed.unit, item.baseUnit);
-            const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, respPack, "answered");
+            const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, respPack, "answered", replyCode);
             suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage };
             setAnswer(sr);
             setPhase("suggest");
@@ -304,10 +305,11 @@ export function useCounter(): CounterApi {
       const resp =
         lastResponseRef.current ?? { phrases: pack.phrases, ttsLocales: pack.ttsLocales };
       const respPack = { ...pack, phrases: resp.phrases };
+      const replyCode = baseLang(resp.ttsLocales[0]) || "en";
       const lp = lastParseRef.current;
       const qtyBase = toBaseQuantity(lp?.quantity ?? null, lp?.unit ?? null, item.baseUnit);
       const r = resolveForItem(
-        item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, respPack, "answered",
+        item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, respPack, "answered", replyCode,
       );
       setAnswer(r);
       setCandidates([]);
@@ -321,7 +323,8 @@ export function useCounter(): CounterApi {
   const tap = useCallback(
     async (item: Item) => {
       const pack = packRef.current!;
-      const r = resolveTap(item, pack);
+      const rl = replyLangRef.current;
+      const r = resolveTap(item, pack, !rl || rl === "auto" ? "en" : rl);
       setAnswer(r);
       setCandidates([]);
       setPhase("answered");
