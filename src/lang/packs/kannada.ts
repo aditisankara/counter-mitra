@@ -59,7 +59,7 @@ export const kannadaPack: LangPack = {
   phrases: {
     price: "{item}, {price} ರೂಪಾಯಿ", // "<item>, <price> rupees"
     perUnit: "{item}, ಪ್ರತಿ {unit} {price} ರೂಪಾಯಿ", // "<item>, per <unit> <price> rupees"
-    unknown: "ಗೊತ್ತಿಲ್ಲ, ಮಾಲೀಕರನ್ನು ಕೇಳಿ.", // "Don't know, ask the owner."
+    unknown: "ಗೊತ್ತಿಲ್ಲ, ಯಜಮಾನರನ್ನು ಕೇಳಿ.", // "Don't know, ask the owner." (ಯಜಮಾನ = boss/owner; or use ಅಂಗಡಿಯವರು = shopkeeper)
     sayAgain: "ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.", // "Say it again."
     chooseVariant: "ಯಾವುದು?", // "Which one?"
     confirmUpdate: "{item} ಈಗ {price} ರೂಪಾಯಿ. ಸರಿಯೇ?", // "<item> is now <price> rupees. Correct?"
