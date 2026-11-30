@@ -1,21 +1,25 @@
-import type { Recording } from "../audio/recorder";
+import { PushToTalkRecorder } from "../audio/recorder";
 import {
   RecognitionError,
   type RecognitionAdapter,
+  type RecognitionController,
   type RecognitionResult,
-  type TranscribeOptions,
+  type StartOptions,
 } from "./types";
 
 /**
- * Default adapter. Sends the WAV (base64) to our backend proxy, which forwards
- * it to Wispr Flow with the server-side API key. The browser never holds the key.
+ * AUDIO-mode adapter: record a 16kHz WAV and send it to our backend proxy, which
+ * forwards to Wispr Flow with the server-side API key.
  *
- * `baseUrl` is "" in the app (Vite proxies /api to the backend). Overridable for
- * the lab page or tests.
+ * NOTE: As of this build, Wispr Flow has no public transcription API available to
+ * hackathon participants, so this adapter is NOT the default. It's kept intact
+ * behind the swappable interface so it works immediately if enterprise API access
+ * is granted — or it can be re-pointed at another STT provider's proxy.
  */
 export class WisprRestAdapter implements RecognitionAdapter {
   readonly id = "wispr-rest";
-  readonly label = "Wispr Flow (REST, via proxy)";
+  readonly label = "Wispr Flow (REST via proxy — needs API access)";
+  readonly mode = "audio" as const;
 
   constructor(private readonly baseUrl = "") {}
 
@@ -23,28 +27,40 @@ export class WisprRestAdapter implements RecognitionAdapter {
     try {
       const res = await fetch(`${this.baseUrl}/api/health`);
       if (!res.ok) return false;
-      const data = (await res.json()) as { ok?: boolean; hasKey?: boolean };
-      return Boolean(data.ok && data.hasKey);
+      const data = (await res.json()) as {
+        engines?: { wispr?: { hasKey?: boolean } };
+      };
+      return Boolean(data.engines?.wispr?.hasKey);
     } catch {
       return false;
     }
   }
 
-  async transcribe(
-    recording: Recording,
-    opts: TranscribeOptions = {},
-  ): Promise<RecognitionResult> {
+  create(): RecognitionController {
+    return new WisprController(this.baseUrl);
+  }
+}
+
+class WisprController implements RecognitionController {
+  private recorder = new PushToTalkRecorder();
+  private languages?: string[];
+
+  constructor(private readonly baseUrl: string) {}
+
+  async start(opts: StartOptions = {}): Promise<void> {
+    this.languages = opts.languages;
+    await this.recorder.start();
+  }
+
+  async stop(): Promise<RecognitionResult> {
+    const rec = await this.recorder.stop();
     const started = performance.now();
     let res: Response;
     try {
-      res = await fetch(`${this.baseUrl}/api/transcribe`, {
+      res = await fetch(`${this.baseUrl}/api/wispr`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audio: recording.base64,
-          languages: opts.languages,
-        }),
-        signal: opts.signal,
+        body: JSON.stringify({ audio: rec.base64, languages: this.languages }),
       });
     } catch (err) {
       throw new RecognitionError(
@@ -52,8 +68,7 @@ export class WisprRestAdapter implements RecognitionAdapter {
         "network",
       );
     }
-
-    const elapsedMs = performance.now() - started;
+    const elapsedMs = Math.round(performance.now() - started);
 
     if (!res.ok) {
       let message = `Transcription failed (${res.status})`;
@@ -63,7 +78,7 @@ export class WisprRestAdapter implements RecognitionAdapter {
         if (body.message) message = body.message;
         if (body.error) code = body.error;
       } catch {
-        /* ignore parse error */
+        /* ignore */
       }
       throw new RecognitionError(message, code, res.status);
     }
@@ -73,13 +88,18 @@ export class WisprRestAdapter implements RecognitionAdapter {
       detectedLanguage?: string | null;
       totalTimeMs?: number | null;
     };
-
+    const text = (data.text ?? "").trim();
     return {
-      transcript: (data.text ?? "").trim(),
+      transcript: text,
+      alternatives: text ? [text] : [],
       detectedLanguage: data.detectedLanguage ?? null,
       elapsedMs,
       serverTimeMs: data.totalTimeMs ?? null,
-      adapterId: this.id,
+      adapterId: "wispr-rest",
     };
+  }
+
+  cancel(): void {
+    void this.recorder.stop().catch(() => undefined);
   }
 }

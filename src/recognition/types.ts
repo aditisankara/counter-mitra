@@ -1,35 +1,52 @@
-import type { Recording } from "../audio/recorder";
-
 export interface RecognitionResult {
+  /** Best guess — equals alternatives[0] when alternatives exist. */
   transcript: string;
+  /** All hypotheses, best-first. Browser speech returns several; the parser
+   *  can try each against the item list (the brief's "use all alternatives"). */
+  alternatives: string[];
+  /** Language the engine reports, if any (Web Speech doesn't; Wispr does). */
   detectedLanguage: string | null;
-  /** Round-trip time measured in the browser (ms). The <1.5s budget lives here. */
+  /** Press -> result latency measured in the browser (ms). <1.5s budget. */
   elapsedMs: number;
-  /** Wispr's own reported inference time (ms), if available. */
+  /** Engine-reported inference time (ms), if available. */
   serverTimeMs: number | null;
   adapterId: string;
 }
 
-export interface TranscribeOptions {
-  /** ISO 639-1 hints. Single entry forces that language. */
+export interface StartOptions {
+  /**
+   * Language hints. Web Speech uses the first (as BCP-47, e.g. "hi-IN");
+   * audio engines may pass the whole list. Empty = engine default/autodetect.
+   */
   languages?: string[];
   signal?: AbortSignal;
 }
 
 /**
- * Swappable recognition backend. The default is Wispr Flow REST; a different
- * engine (or a local test double) can implement the same interface.
+ * Drives one push-to-talk capture. The UI calls start() on button-press and
+ * stop() on release; stop() resolves with the transcript. This shape fits both
+ * LIVE engines (browser transcribes while you hold) and AUDIO engines (record,
+ * then send a clip).
  */
+export interface RecognitionController {
+  start(opts?: StartOptions): Promise<void>;
+  stop(): Promise<RecognitionResult>;
+  /** Abort with no result (pointer-cancel, navigation away). */
+  cancel(): void;
+}
+
 export interface RecognitionAdapter {
   readonly id: string;
   readonly label: string;
-  /** Does this adapter look usable right now? (For the setup check.) */
+  /**
+   * "live"  — browser transcribes during capture (Web Speech): no key, no backend.
+   * "audio" — record a clip and send it to an engine (Wispr/other STT): needs a proxy.
+   */
+  readonly mode: "live" | "audio";
+  /** Is this engine usable in this browser/environment right now? */
   isAvailable(): Promise<boolean>;
-  /** Transcribe a push-to-talk recording. */
-  transcribe(
-    recording: Recording,
-    opts?: TranscribeOptions,
-  ): Promise<RecognitionResult>;
+  /** Make a fresh controller for one capture. */
+  create(): RecognitionController;
 }
 
 export class RecognitionError extends Error {

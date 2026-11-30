@@ -1,142 +1,104 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { db } from "../db/db";
 import type { LabClip } from "../db/types";
-import { PushToTalkRecorder, isRecordingSupported } from "../audio/recorder";
-import { WisprRestAdapter } from "../recognition/wisprAdapter";
-import { RecognitionError } from "../recognition/types";
+import {
+  RecognitionError,
+  listAdapters,
+  makeAdapter,
+  type RecognitionController,
+} from "../recognition";
 import { computeStats } from "./stats";
 import { downloadCsv, toCsv } from "./csv";
 
-const adapter = new WisprRestAdapter();
-
-type Health = "checking" | "ready" | "no-key" | "down";
+const ADAPTERS = listAdapters();
 
 export default function LabPage() {
   const [clips, setClips] = useState<LabClip[]>([]);
   const [label, setLabel] = useState("");
   const [note, setNote] = useState("");
-  const [forceLang, setForceLang] = useState<string>(""); // "" = autodetect
+  const [engineId, setEngineId] = useState(ADAPTERS[0].id);
+  const [forceLang, setForceLang] = useState("hi"); // ISO code; "" = engine default
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [health, setHealth] = useState<Health>("checking");
+  const [available, setAvailable] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const recorderRef = useRef<PushToTalkRecorder | null>(null);
+
+  const adapter = useMemo(() => makeAdapter(engineId), [engineId]);
+  const controllerRef = useRef<RecognitionController | null>(null);
 
   const refresh = useCallback(async () => {
-    const all = await db.labClips.orderBy("recordedAt").reverse().toArray();
-    setClips(all);
+    setClips(await db.labClips.orderBy("recordedAt").reverse().toArray());
   }, []);
 
   useEffect(() => {
     refresh();
-    (async () => {
-      try {
-        const res = await fetch("/api/health");
-        if (!res.ok) return setHealth("down");
-        const data = (await res.json()) as { hasKey?: boolean };
-        setHealth(data.hasKey ? "ready" : "no-key");
-      } catch {
-        setHealth("down");
-      }
-    })();
   }, [refresh]);
+
+  useEffect(() => {
+    let ok = true;
+    setAvailable(null);
+    adapter.isAvailable().then((v) => ok && setAvailable(v));
+    return () => {
+      ok = false;
+    };
+  }, [adapter]);
 
   const startRec = useCallback(async () => {
     if (busy || recording) return;
     setError(null);
-    if (!isRecordingSupported()) {
-      setError("This browser can't capture audio (need getUserMedia + WebAudio).");
-      return;
-    }
     try {
-      recorderRef.current = new PushToTalkRecorder();
-      await recorderRef.current.start();
+      const controller = adapter.create();
+      controllerRef.current = controller;
+      await controller.start({ languages: forceLang ? [forceLang] : undefined });
       setRecording(true);
     } catch (e) {
-      setError(`Mic error: ${String(e)}`);
-      recorderRef.current = null;
+      controllerRef.current = null;
+      setError(describe(e));
     }
-  }, [busy, recording]);
+  }, [adapter, busy, recording, forceLang]);
 
   const stopRecAndRun = useCallback(async () => {
-    if (!recording || !recorderRef.current) return;
+    if (!recording || !controllerRef.current) return;
     setRecording(false);
     setBusy(true);
+    const controller = controllerRef.current;
+    controllerRef.current = null;
     try {
-      const rec = await recorderRef.current.stop();
-      recorderRef.current = null;
-
+      const result = await controller.stop();
       const clip: LabClip = {
         label: label.trim() || "(unlabelled)",
         note: note.trim() || undefined,
+        transcript: result.transcript,
+        alternatives: result.alternatives,
+        detectedLanguage: result.detectedLanguage,
+        elapsedMs: Math.round(result.elapsedMs),
+        serverTimeMs: result.serverTimeMs,
+        adapterId: result.adapterId,
+        judged: "unjudged",
+        recordedAt: Date.now(),
+      };
+      await db.labClips.add(clip);
+      if (result.transcript === "") {
+        setError("Nothing heard — on the counter this would say “say it again”.");
+      }
+    } catch (e) {
+      setError(describe(e));
+      await db.labClips.add({
+        label: label.trim() || "(unlabelled)",
+        note: `ERROR: ${describe(e)}`,
         transcript: null,
         detectedLanguage: null,
         elapsedMs: null,
         serverTimeMs: null,
-        adapterId: adapter.id,
+        adapterId: engineId,
         judged: "unjudged",
         recordedAt: Date.now(),
-        audio: rec.wav,
-      };
-      const id = (await db.labClips.add(clip)) as number;
-      await refresh();
-
-      // Run it through recognition (unless there's no key configured).
-      if (health === "ready") {
-        try {
-          const result = await adapter.transcribe(rec, {
-            languages: forceLang ? [forceLang] : undefined,
-          });
-          await db.labClips.update(id, {
-            transcript: result.transcript,
-            detectedLanguage: result.detectedLanguage,
-            elapsedMs: Math.round(result.elapsedMs),
-            serverTimeMs: result.serverTimeMs,
-          });
-        } catch (e) {
-          const msg =
-            e instanceof RecognitionError ? `${e.code}: ${e.message}` : String(e);
-          setError(`Transcription failed — ${msg}`);
-        }
-      } else {
-        setError(
-          "Clip saved, but transcription is off (no API key). Add WISPRFLOW_API_KEY to .env and restart the server to run clips.",
-        );
-      }
-      await refresh();
+      });
     } finally {
       setBusy(false);
+      await refresh();
     }
-  }, [recording, label, note, forceLang, health, refresh]);
-
-  const rerun = useCallback(
-    async (clip: LabClip) => {
-      if (!clip.audio || clip.id == null || health !== "ready") return;
-      setBusy(true);
-      setError(null);
-      try {
-        const buf = await clip.audio.arrayBuffer();
-        const base64 = arrayBufferToBase64(buf);
-        const result = await adapter.transcribe(
-          { wav: clip.audio, base64, durationMs: 0, peak: 1 },
-          { languages: forceLang ? [forceLang] : undefined },
-        );
-        await db.labClips.update(clip.id, {
-          transcript: result.transcript,
-          detectedLanguage: result.detectedLanguage,
-          elapsedMs: Math.round(result.elapsedMs),
-          serverTimeMs: result.serverTimeMs,
-          judged: "unjudged",
-        });
-        await refresh();
-      } catch (e) {
-        setError(`Re-run failed: ${String(e)}`);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [forceLang, health, refresh],
-  );
+  }, [recording, label, note, engineId, refresh]);
 
   const judge = useCallback(
     async (clip: LabClip, judged: LabClip["judged"]) => {
@@ -156,22 +118,29 @@ export default function LabPage() {
     [refresh],
   );
 
+  const clearAll = useCallback(async () => {
+    if (!clips.length) return;
+    if (!confirm(`Delete all ${clips.length} lab clips? This can't be undone.`)) return;
+    await db.labClips.clear();
+    await refresh();
+  }, [clips.length, refresh]);
+
   const exportCsv = useCallback(() => {
     const rows = clips.map((c) => ({
       label: c.label,
       transcript: c.transcript ?? "",
+      alternatives: (c.alternatives ?? []).slice(1).join(" | "),
       detected_language: c.detectedLanguage ?? "",
       judged: c.judged,
       roundtrip_ms: c.elapsedMs ?? "",
-      server_ms: c.serverTimeMs ?? "",
       under_1500ms: c.elapsedMs != null ? (c.elapsedMs < 1500 ? "yes" : "no") : "",
+      engine: c.adapterId,
       note: c.note ?? "",
       recorded_at: new Date(c.recordedAt).toISOString(),
-      adapter: c.adapterId,
     }));
     const columns = [
-      "label", "transcript", "detected_language", "judged", "roundtrip_ms",
-      "server_ms", "under_1500ms", "note", "recorded_at", "adapter",
+      "label", "transcript", "alternatives", "detected_language", "judged",
+      "roundtrip_ms", "under_1500ms", "engine", "note", "recorded_at",
     ];
     downloadCsv(`counter-mitra-lab-${Date.now()}.csv`, toCsv(rows, columns));
   }, [clips]);
@@ -184,17 +153,44 @@ export default function LabPage() {
     <div className="lab">
       <header className="lab-head">
         <h1>Counter Mitra — Lab</h1>
-        <HealthBadge health={health} />
+        <AvailBadge mode={adapter.mode} available={available} />
       </header>
 
       <p className="lab-intro">
-        Record real helpers saying real orders, send them through Wispr Flow, and
-        measure accuracy + speed. Judge each transcript; export a spreadsheet.
-        These transcripts become parser test cases (Milestone 2).
+        Record real helpers saying real orders, run them through a speech engine,
+        and measure accuracy + speed. Judge each transcript; export a spreadsheet.
+        These transcripts become parser test cases (Milestone 2). Compare engines
+        with the picker below.
       </p>
 
       <section className="lab-record card">
-        <label>
+        <div className="pickers">
+          <label>
+            Engine
+            <select value={engineId} onChange={(e) => setEngineId(e.target.value)}>
+              {ADAPTERS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Language
+            <select value={forceLang} onChange={(e) => setForceLang(e.target.value)}>
+              <option value="hi">Hindi (hi-IN)</option>
+              <option value="en">English (en-IN)</option>
+              <option value="ta">Tamil (ta-IN)</option>
+              <option value="te">Telugu (te-IN)</option>
+              <option value="mr">Marathi (mr-IN)</option>
+              <option value="bn">Bengali (bn-IN)</option>
+              <option value="kn">Kannada (kn-IN)</option>
+              <option value="">Engine default</option>
+            </select>
+          </label>
+        </div>
+
+        <label className="full">
           What should the speaker say? (the correct answer)
           <input
             value={label}
@@ -202,7 +198,7 @@ export default function LabPage() {
             placeholder='e.g. "quarter kg sugar" / "paav kg cheeni"'
           />
         </label>
-        <label>
+        <label className="full">
           Note (speaker, accent, noise, device) — optional
           <input
             value={note}
@@ -210,27 +206,21 @@ export default function LabPage() {
             placeholder="e.g. Ramesh, loud fan, old Redmi"
           />
         </label>
-        <label className="lang-row">
-          Language hint
-          <select value={forceLang} onChange={(e) => setForceLang(e.target.value)}>
-            <option value="">Autodetect</option>
-            <option value="hi">Force Hindi (hi)</option>
-            <option value="en">Force English (en)</option>
-            <option value="ta">Force Tamil (ta)</option>
-            <option value="te">Force Telugu (te)</option>
-            <option value="mr">Force Marathi (mr)</option>
-            <option value="bn">Force Bengali (bn)</option>
-          </select>
-        </label>
 
         <button
           className={`talk-btn ${recording ? "rec" : ""}`}
-          disabled={busy}
+          disabled={busy || available === false}
           onPointerDown={startRec}
           onPointerUp={stopRecAndRun}
           onPointerLeave={() => recording && stopRecAndRun()}
         >
-          {recording ? "● Recording… release to run" : busy ? "Working…" : "Hold to record"}
+          {available === false
+            ? "Engine unavailable in this browser"
+            : recording
+              ? "● Listening… release to finish"
+              : busy
+                ? "Working…"
+                : "Hold to record"}
         </button>
         {error && <p className="err">{error}</p>}
       </section>
@@ -242,13 +232,20 @@ export default function LabPage() {
         <Stat label="Median latency" value={ms(stats.medianLatencyMs)} />
         <Stat label="p90 latency" value={ms(stats.p90LatencyMs)} />
         <Stat label="Under 1.5s" value={pct(stats.under1500Rate)} />
-        <button className="secondary" onClick={exportCsv} disabled={!clips.length}>
-          Export CSV
-        </button>
+        <div className="stats-actions">
+          <button className="secondary" onClick={exportCsv} disabled={!clips.length}>
+            Export CSV
+          </button>
+          <button className="danger" onClick={clearAll} disabled={!clips.length}>
+            Clear
+          </button>
+        </div>
       </section>
 
       <section className="lab-list">
-        {clips.length === 0 && <p className="muted">No clips yet. Hold the button above.</p>}
+        {clips.length === 0 && (
+          <p className="muted">No clips yet. Hold the button above and speak.</p>
+        )}
         {clips.map((c) => (
           <div className="clip card" key={c.id}>
             <div className="clip-top">
@@ -259,31 +256,31 @@ export default function LabPage() {
               {c.transcript === null ? (
                 <em className="muted">not transcribed</em>
               ) : c.transcript === "" ? (
-                <em className="muted">(empty transcript)</em>
+                <em className="muted">(nothing heard)</em>
               ) : (
                 <span>“{c.transcript}”</span>
               )}
               {c.detectedLanguage && <span className="lang-tag">{c.detectedLanguage}</span>}
             </div>
+            {c.alternatives && c.alternatives.length > 1 && (
+              <div className="alts muted">
+                also heard: {c.alternatives.slice(1).map((a) => `“${a}”`).join(", ")}
+              </div>
+            )}
             <div className="clip-meta muted">
+              <span>{c.adapterId}</span>
               {c.elapsedMs != null && (
                 <span className={c.elapsedMs < 1500 ? "ok" : "slow"}>
+                  {" · "}
                   {c.elapsedMs} ms{c.elapsedMs >= 1500 ? " (slow)" : ""}
                 </span>
               )}
-              {c.serverTimeMs != null && <span> · server {c.serverTimeMs} ms</span>}
               {c.note && <span> · {c.note}</span>}
             </div>
             <div className="clip-actions">
-              {c.audio && (
-                <audio controls src={URL.createObjectURL(c.audio)} preload="none" />
-              )}
               <button onClick={() => judge(c, "correct")}>✓ correct</button>
               <button onClick={() => judge(c, "partial")}>~ partial</button>
               <button onClick={() => judge(c, "wrong")}>✗ wrong</button>
-              <button onClick={() => rerun(c)} disabled={busy || health !== "ready"}>
-                re-run
-              </button>
               <button className="danger" onClick={() => remove(c)}>
                 delete
               </button>
@@ -295,15 +292,20 @@ export default function LabPage() {
   );
 }
 
-function HealthBadge({ health }: { health: Health }) {
-  const map: Record<Health, { t: string; c: string }> = {
-    checking: { t: "checking proxy…", c: "muted" },
-    ready: { t: "Wispr ready", c: "ok" },
-    "no-key": { t: "no API key — add to .env", c: "slow" },
-    down: { t: "proxy down — run npm run server", c: "err" },
-  };
-  const m = map[health];
-  return <span className={`health ${m.c}`}>{m.t}</span>;
+function AvailBadge({
+  mode,
+  available,
+}: {
+  mode: "live" | "audio";
+  available: boolean | null;
+}) {
+  if (available === null) return <span className="health muted">checking…</span>;
+  if (available) return <span className="health ok">ready · {mode}</span>;
+  return (
+    <span className="health slow">
+      {mode === "audio" ? "proxy/key not ready" : "not supported here"}
+    </span>
+  );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -315,13 +317,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Local copy to avoid importing browser-only recorder internals into this view.
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
+function describe(e: unknown): string {
+  if (e instanceof RecognitionError) return `${e.code}: ${e.message}`;
+  return String(e);
 }

@@ -5,14 +5,23 @@ Voice price lookup for a kirana shop counter, in the shop's own language.
 A helper holds one big button, says an item and quantity ("quarter kg sugar" /
 "paav kg cheeni"), and the phone **speaks and shows** the price — read only from
 the owner's list, never guessed. Owner mode (PIN) is the only way prices change,
-and every change is confirmed. Everything stays on one phone.
+and every change is confirmed. Everything (prices, logs) stays on one phone.
 
-Speech→text uses the **Wispr Flow API** (100+ languages), so the app is
-language-agnostic: the only language-specific knowledge is a small, editable
-config for numbers, fractions and units (see `src/lang`).
+## Speech recognition
 
-> **Status:** Milestone 1 complete (lab recorder + data layer + Wispr adapter).
-> Parser (M2), counter screen (M3), owner mode (M4) and polish (M5) follow.
+Recognition sits behind a **swappable adapter**, so the engine is a config choice:
+
+| Engine | Default? | Key needed | Notes |
+|--------|----------|-----------|-------|
+| **Sarvam AI** | ✅ primary | yes (`SARVAM_API_KEY`) | India-tuned STT; strong on regional languages + Hinglish code-mixing. Audio → backend proxy. |
+| **Browser Web Speech** | fallback | no | Free, no backend. Used when Sarvam has no key / is unreachable, and offline-ish on many Androids. |
+| **Wispr Flow** | optional | yes (enterprise) | Kept wired in case Wispr grants hackathon API access. Not available self-serve as of this build. |
+
+Any cloud engine means voice audio leaves the phone; only the tap grid is fully
+on-device. Sarvam keeps audio in India.
+
+> **Status:** Milestone 1 complete (lab recorder + data layer + recognition
+> adapters). Parser (M2), counter screen (M3), owner mode (M4), polish (M5) follow.
 
 ---
 
@@ -20,36 +29,26 @@ config for numbers, fractions and units (see `src/lang`).
 
 ```bash
 npm install
-cp .env.example .env     # then edit .env and add your Wispr Flow API key
+cp .env.example .env     # then add your Sarvam key (or leave blank to use Web Speech)
 ```
 
 `.env`:
 
 ```
-WISPRFLOW_API_KEY=fl-xxxxxxxx   # your Wispr Flow developer key (server-side only)
-PORT=8787
+SARVAM_API_KEY=...       # from the Sarvam dashboard (₹100 free credits). Server-side only.
 ```
 
 The key is used **only** by the backend proxy (`server/index.mjs`) and is never
-sent to the browser.
+sent to the browser. With no key, the app still works using the browser's Web
+Speech API — just pick that engine in the Lab.
 
 ## Run (dev)
 
-Two processes — the web app and the backend proxy:
-
 ```bash
-npm run server     # terminal 1: Wispr proxy on :8787
-npm run dev        # terminal 2: web app on :5173 (proxies /api -> :8787)
+npm run dev:all          # web app (:5173) + backend proxy (:8787) together
 ```
 
-Or both at once:
-
-```bash
-npm run dev:all
-```
-
-Open http://localhost:5173 . Without a key the app still runs; transcription is
-disabled and the lab shows "no API key".
+Or separately: `npm run server` and `npm run dev`. Open http://localhost:5173 .
 
 ## Checks
 
@@ -61,20 +60,20 @@ npm run build
 
 ## The Lab (Milestone 1)
 
-`#lab` (the default view). Record real helpers saying real orders, send them
-through Wispr Flow, judge each transcript, and export a spreadsheet of accuracy
-and latency. The round-trip time is measured against the 1.5s target. These
-transcripts become parser test cases in Milestone 2.
+`#lab` (the default view). Pick an engine, record real helpers saying real
+orders, judge each transcript, and export a spreadsheet of accuracy + latency
+(incl. % under the 1.5s target). Compare Sarvam vs Web Speech on your own clips.
+These transcripts become parser test cases in Milestone 2.
 
 ## Project layout
 
 ```
-server/index.mjs        Backend proxy to Wispr Flow (holds the API key)
+server/index.mjs        Backend proxy: /api/sarvam, /api/wispr, /api/health (holds keys)
 src/db/                  Dexie schema, types, ~30 seeded items, price history
 src/lang/                Interpretation config (packs): digits, fractions, units,
                          yes/no/cancel, phrases. One default pack + a template.
 src/audio/               Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
-src/recognition/         Swappable adapter interface + Wispr REST adapter + mock
+src/recognition/         Swappable adapters: Sarvam (default), Web Speech, Wispr, mock
 src/lab/                 Lab recorder page, stats, CSV export
 ```
 
@@ -82,9 +81,9 @@ src/lab/                 Lab recorder page, stats, CSV export
 
 Copy `src/lang/packs/template.ts`, give it a unique `id`, fill in the fields
 (don't invent spellings — tag anything uncertain `// VERIFY:` and have a native
-speaker confirm), and register it in `src/lang/index.ts`. Because Wispr returns
-digits for most spoken numbers, you mostly need fraction and unit words, not a
-full number-word table. A fuller guide lands with Milestone 5.
+speaker confirm), and register it in `src/lang/index.ts`. Because the STT engine
+usually returns digits for spoken numbers, you mostly need fraction and unit
+words, not a full number-word table. Fuller guide lands with Milestone 5.
 
 ## Out of scope
 

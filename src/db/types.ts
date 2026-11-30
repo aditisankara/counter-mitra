@@ -100,8 +100,10 @@ export interface LabClip {
   label: string;
   /** Free notes: speaker, accent, background noise, device. */
   note?: string;
-  /** Raw transcript Wispr returned (null until run). */
+  /** Best transcript the engine returned (null until run). */
   transcript: string | null;
+  /** All hypotheses the engine returned, best-first (browser speech gives several). */
+  alternatives?: string[];
   detectedLanguage: string | null;
   /** Browser round-trip latency, ms. The <1.5s target is judged here. */
   elapsedMs: number | null;

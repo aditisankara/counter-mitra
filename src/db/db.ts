@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ownerPinHash: null,
   ownerPinSalt: null,
   langPackId: "generic-indic-en",
-  recognitionAdapter: "wispr-rest",
+  recognitionAdapter: "sarvam",
   confidenceThreshold: 0.62,
   ownerLockMs: 5 * 60 * 1000,
   schemaVersion: 1,
