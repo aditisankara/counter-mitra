@@ -23,30 +23,31 @@ export const kannadaPack: LangPack = {
     "೫": "5", "೬": "6", "೭": "7", "೮": "8", "೯": "9",
   },
 
-  // Common standalone number words. Digits-first: the engine usually returns
-  // digits, so this stays small. VERIFY all romanisation/spelling.
+  // Number words in BOTH native script and romanised form (the STT may return
+  // either). Digits-first keeps this small. VERIFY all romanisations.
   numberWords: {
     "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5,
     "ಆರು": 6, "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
-    "ಇಪ್ಪತ್ತು": 20, "ಐವತ್ತು": 50, "ನೂರು": 100, // VERIFY
+    "ಇಪ್ಪತ್ತು": 20, "ಐವತ್ತು": 50, "ನೂರು": 100,
+    ondu: 1, eradu: 2, mooru: 3, naalku: 4, aidu: 5, aaru: 6, elu: 7,
+    entu: 8, ombattu: 9, hattu: 10, ippattu: 20, aivattu: 50, nooru: 100, // VERIFY
   },
 
-  // Fraction / quantity words -> multiplier. VERIFY: these are easy to get wrong.
+  // Fraction / quantity words -> multiplier (native + romanised). VERIFY.
   fractionWords: {
-    "ಅರ್ಧ": 0.5, // half
-    "ಕಾಲು": 0.25, // VERIFY: kaalu = 1/4 (also means "leg")
-    "ಮುಕ್ಕಾಲು": 0.75, // VERIFY: mukkaalu = 3/4
-    "ವರೆ": 0.5, // VERIFY: "vare" = "and a half" (e.g. ಒಂದೂವರೆ = 1.5)
+    "ಅರ್ಧ": 0.5, "ಕಾಲು": 0.25, "ಮುಕ್ಕಾಲು": 0.75, "ವರೆ": 0.5,
+    ardha: 0.5, kaalu: 0.25, mukkaalu: 0.75, vare: 0.5, // VERIFY
   },
 
-  // Unit words -> canonical unit. VERIFY romanised/English borrowings.
+  // Unit words -> canonical unit. Includes romanised + the English/code-mixed
+  // units (kg, kilo, gram, litre) that Indian shoppers use in every language.
   unitWords: {
-    "ಕೆಜಿ": "kg", "ಕಿಲೋ": "kg", "ಕಿಲೋಗ್ರಾಂ": "kg", // VERIFY
-    "ಗ್ರಾಂ": "g", "ಗ್ರಾಮ್": "g", // VERIFY
-    "ಲೀಟರ್": "litre", // VERIFY
-    "ಎಂಎಲ್": "ml", // VERIFY
-    "ತುಂಡು": "piece", "ಪೀಸ್": "piece", // VERIFY: tunDu/piece
-    "ಡಜನ್": "dozen", // VERIFY
+    "ಕೆಜಿ": "kg", "ಕಿಲೋ": "kg", "ಕಿಲೋಗ್ರಾಂ": "kg",
+    "ಗ್ರಾಂ": "g", "ಗ್ರಾಮ್": "g", "ಲೀಟರ್": "litre", "ಎಂಎಲ್": "ml",
+    "ತುಂಡು": "piece", "ಪೀಸ್": "piece", "ಡಜನ್": "dozen",
+    keji: "kg", kilo: "kg", kg: "kg", kilogram: "kg",
+    graam: "g", gram: "g", gm: "g", liter: "litre", litre: "litre", ltr: "litre",
+    ml: "ml", tundu: "piece", piece: "piece", dozen: "dozen", dajan: "dozen", // VERIFY
   },
 
   // VERIFY all of the following word lists with a native speaker.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../db/types";
 import { buildMatchIndex, parse } from "../../parser";
+import { seedItemsWithIds } from "../../parser/testUtils";
 import { kannadaPack } from "./kannada";
 
 // A couple of items carrying Kannada aliases (as the seed now does).
@@ -31,5 +32,25 @@ describe("Kannada pack end-to-end", () => {
     expect(r.matched?.name).toBe("Milk");
     expect(r.quantity).toBe(2);
     expect(r.unit).toBe("litre");
+  });
+});
+
+describe("romanised Kannada (STT often returns Latin for kn-IN)", () => {
+  const seedCtx = {
+    pack: kannadaPack,
+    index: buildMatchIndex(seedItemsWithIds(), kannadaPack),
+    threshold: 0.62,
+  };
+  it("parses number + unit + item in romanised Kannada", () => {
+    const r = parse("ondu kilo aalugadde", seedCtx); // one kilo potato
+    expect(r.kind).toBe("lookup");
+    expect(r.matched?.name).toBe("Potato");
+    expect(r.quantity).toBe(1);
+    expect(r.unit).toBe("kg");
+    expect(r.quantityInBase).toBe(1);
+  });
+  it("handles code-mixed units (kg) + romanised fraction", () => {
+    expect(parse("ardha kilo sakkare", seedCtx).quantity).toBe(0.5);
+    expect(parse("eradu kg akki", seedCtx).multiple).toBe(true);
   });
 });
