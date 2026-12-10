@@ -119,6 +119,40 @@ export interface LabClip {
   audio?: Blob;
 }
 
+/**
+ * Latest cached wholesale (mandi/APMC) price for one commodity, keyed by the
+ * canonical commodity key (see src/mandi/commodities.ts). Overwritten on each
+ * daily fetch. Wholesale ₹/quintal — never shown as a shop price.
+ */
+export interface MandiPrice {
+  /** Canonical commodity key, e.g. "sugar", "onion". Primary key. */
+  commodity: string;
+  /** Modal wholesale price, ₹/quintal, averaged across the district's markets. */
+  modalPrice: number;
+  /** Feed date the price is for (YYYY-MM-DD), or null if the feed omitted it. */
+  date: string | null;
+  /** When we fetched it (epoch ms). */
+  fetchedAt: number;
+}
+
+/**
+ * The wholesale price we anchor an item's retail price against. Re-anchored when
+ * the owner changes the price or dismisses a nudge, so a nudge re-arms only on a
+ * FURTHER rise. Keyed by itemId.
+ */
+export interface MandiBaseline {
+  /** itemId. Primary key. */
+  itemId: number;
+  /** Canonical commodity key this item tracks. */
+  commodity: string;
+  /** Wholesale price when anchored (₹/quintal). */
+  baselinePrice: number;
+  /** Feed date the baseline came from (YYYY-MM-DD). */
+  baselineDate: string | null;
+  /** When the baseline was anchored (epoch ms). */
+  anchoredAt: number;
+}
+
 /** Single-row settings table. */
 export interface Settings {
   id: "singleton";
@@ -135,6 +169,14 @@ export interface Settings {
   ownerLockMs: number;
   /** Language to speak/show the reply in. "auto" follows the detected language. */
   replyLanguage?: "auto" | "en" | "hi" | "kn";
+  /** Mandi nudge: the owner's state (as Agmarknet spells it). Empty = feature off. */
+  mandiState?: string;
+  /** Mandi nudge: optional district filter. Empty = whole-state average. */
+  mandiDistrict?: string;
+  /** Mandi nudge: % rise that triggers a review flag. */
+  mandiThresholdPct?: number;
+  /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
+  mandiLastFetchAt?: number;
   /** Rupee value shown is rounded to nearest rupee for speech + display. */
   schemaVersion: number;
 }

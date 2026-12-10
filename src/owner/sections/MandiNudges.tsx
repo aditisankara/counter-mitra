@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useState } from "react";
+import { db, getSettings } from "../../db/db";
+import { DEFAULT_MANDI_THRESHOLD_PCT } from "../../mandi/commodities";
+import {
+  dismissNudge,
+  getNudges,
+  maybeRefreshMandi,
+} from "../../mandi/mandiData";
+import { nudgeMessage, type Nudge } from "../../mandi/nudge";
+
+interface Config {
+  state: string;
+  district: string;
+  threshold: number;
+  lastFetchAt: number | null;
+}
+
+/**
+ * Owner-only: shows price-review nudges when an item's wholesale (mandi) rate has
+ * risen since the owner last set its retail price, plus the one-time area setup.
+ * It never changes a price — it only points the owner at items worth reviewing.
+ */
+export default function MandiNudges({ onChange }: { onChange: () => void }) {
+  const [cfg, setCfg] = useState<Config | null>(null);
+  const [nudges, setNudges] = useState<Nudge[]>([]);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    const s = await getSettings();
+    setCfg({
+      state: s.mandiState ?? "",
+      district: s.mandiDistrict ?? "",
+      threshold: s.mandiThresholdPct ?? DEFAULT_MANDI_THRESHOLD_PCT,
+      lastFetchAt: s.mandiLastFetchAt ?? null,
+    });
+    setNudges(await getNudges());
+    const any = await db.mandiPrices.orderBy("fetchedAt").last();
+    setAsOf(any?.date ?? null);
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const saveField = async (patch: Partial<Record<string, string | number>>) => {
+    await db.settings.update("singleton", patch);
+    onChange();
+    await reload();
+  };
+
+  const refresh = async () => {
+    setBusy(true);
+    setMsg(null);
+    const r = await maybeRefreshMandi({ force: true });
+    setBusy(false);
+    if (r.ran) {
+      setMsg("Updated from today's mandi feed.");
+    } else if (r.reason === "no-state") {
+      setMsg("Set your state first.");
+    } else {
+      setMsg("Couldn't reach the mandi feed. Check the backend has a data.gov.in key, and your connection.");
+    }
+    await reload();
+  };
+
+  const dismiss = async (itemId: number) => {
+    await dismissNudge(itemId);
+    onChange();
+    await reload();
+  };
+
+  if (!cfg) return <div className="card">Loading…</div>;
+
+  return (
+    <div className="mandi-section">
+      <div className="card">
+        <h3>Mandi price watch</h3>
+        <p className="muted">
+          Flags items whose wholesale (mandi) rate has risen since you last set the
+          price. It only suggests a review — your price never changes on its own.
+          Needs internet and a free data.gov.in key on the backend.
+        </p>
+
+        <label className="field">
+          State
+          <input
+            type="text"
+            value={cfg.state}
+            placeholder="e.g. Karnataka"
+            onChange={(e) => setCfg({ ...cfg, state: e.target.value })}
+            onBlur={(e) => saveField({ mandiState: e.target.value.trim() })}
+          />
+        </label>
+        <label className="field">
+          District <span className="muted">(optional)</span>
+          <input
+            type="text"
+            value={cfg.district}
+            placeholder="e.g. Bangalore"
+            onChange={(e) => setCfg({ ...cfg, district: e.target.value })}
+            onBlur={(e) => saveField({ mandiDistrict: e.target.value.trim() })}
+          />
+        </label>
+        <label className="field">
+          Nudge me when the rate rises by
+          <select
+            value={cfg.threshold}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setCfg({ ...cfg, threshold: v });
+              void saveField({ mandiThresholdPct: v });
+            }}
+          >
+            {[5, 7, 10, 15].map((p) => (
+              <option key={p} value={p}>{p}% or more</option>
+            ))}
+          </select>
+        </label>
+
+        <button className="secondary big-action" onClick={refresh} disabled={busy}>
+          {busy ? "Checking…" : "Check mandi prices now"}
+        </button>
+        {msg && <p className="muted">{msg}</p>}
+        <p className="muted">
+          {asOf ? `Mandi data as of ${asOf}.` : "No mandi data yet."}
+          {cfg.lastFetchAt
+            ? ` Last checked ${new Date(cfg.lastFetchAt).toLocaleString()}.`
+            : ""}
+        </p>
+      </div>
+
+      <div className="card">
+        <h3>Suggested reviews{nudges.length ? ` (${nudges.length})` : ""}</h3>
+        {nudges.length === 0 ? (
+          <p className="muted">
+            Nothing to review right now. Items appear here when their mandi rate
+            rises past your threshold.
+          </p>
+        ) : (
+          <ul className="nudge-list">
+            {nudges.map((n) => (
+              <li key={n.itemId} className="nudge">
+                <span className="nudge-text">🔼 {nudgeMessage(n)}</span>
+                <button className="secondary" onClick={() => dismiss(n.itemId)}>
+                  Dismiss
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

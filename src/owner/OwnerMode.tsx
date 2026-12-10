@@ -7,8 +7,9 @@ import VoiceUpdate from "./sections/VoiceUpdate";
 import MissingItems from "./sections/MissingItems";
 import PriceHistory from "./sections/PriceHistory";
 import DataIO from "./sections/DataIO";
+import MandiNudges from "./sections/MandiNudges";
 
-type SectionKey = "prices" | "voice" | "missing" | "history" | "data";
+type SectionKey = "prices" | "voice" | "missing" | "mandi" | "history" | "data";
 
 export default function OwnerMode() {
   const owner = useOwner();
@@ -26,6 +27,7 @@ function OwnerHome({ lock, touch }: { lock: () => void; touch: () => void }) {
     { key: "prices", label: "Prices" },
     { key: "voice", label: "Voice" },
     { key: "missing", label: "Missing" },
+    { key: "mandi", label: "Mandi" },
     { key: "history", label: "History" },
     { key: "data", label: "Data" },
   ];
@@ -49,6 +51,7 @@ function OwnerHome({ lock, touch }: { lock: () => void; touch: () => void }) {
         {section === "prices" && <ListEditor onChange={touch} />}
         {section === "voice" && <VoiceUpdate onChange={touch} />}
         {section === "missing" && <MissingItems onChange={touch} />}
+        {section === "mandi" && <MandiNudges onChange={touch} />}
         {section === "history" && <PriceHistory />}
         {section === "data" && <DataIO onChange={touch} />}
       </div>

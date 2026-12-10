@@ -418,3 +418,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hist-name { flex: 1; font-weight: 600; }
 .hist-change { font-size: 15px; }
 .hist-meta { font-size: 12px; }
+
+.mandi-section { display: grid; gap: 14px; }
+.mandi-section h3 { margin: 0 0 8px; }
+.mandi-section .field { display: block; font-size: 13px; color: var(--muted); margin: 10px 0; }
+.mandi-section .field input, .mandi-section .field select {
+  display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px;
+  background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+}
+.nudge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.nudge {
+  display: flex; align-items: center; gap: 10px; padding: 12px;
+  background: var(--card); border: 1px solid var(--slow); border-radius: 12px;
+}
+.nudge-text { flex: 1; font-size: 15px; }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { requestPersistentStorage } from "./db/db";
 import { seedIfEmpty } from "./db/seed";
+import { maybeRefreshMandi } from "./mandi/mandiData";
 import LabPage from "./lab/LabPage";
 import CounterScreen from "./counter/CounterScreen";
 import OwnerMode from "./owner/OwnerMode";
@@ -19,7 +20,10 @@ export default function App() {
 
   useEffect(() => {
     void requestPersistentStorage();
-    void seedIfEmpty();
+    // Seed first, then (once) try the daily mandi refresh. The 24h guard + the
+    // "no state configured" guard make this a no-op on most opens and whenever
+    // the feature isn't set up, so it's safe to fire on every launch.
+    void seedIfEmpty().then(() => maybeRefreshMandi());
     const onHash = () => setView(currentView());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);

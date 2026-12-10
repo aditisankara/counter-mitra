@@ -3,6 +3,8 @@ import type {
   Item,
   LabClip,
   LookupLog,
+  MandiBaseline,
+  MandiPrice,
   MissingItem,
   PriceChange,
   Settings,
@@ -20,6 +22,8 @@ export class CounterMitraDB extends Dexie {
   missing!: Table<MissingItem, number>;
   labClips!: Table<LabClip, number>;
   settings!: Table<Settings, string>;
+  mandiPrices!: Table<MandiPrice, string>;
+  mandiBaselines!: Table<MandiBaseline, number>;
 
   constructor(name = "counter-mitra") {
     super(name);
@@ -31,6 +35,12 @@ export class CounterMitraDB extends Dexie {
       missing: "++id, &normalizedQuery, count, lastSeen",
       labClips: "++id, recordedAt, judged",
       settings: "id",
+    });
+    // v2 adds the mandi price-nudge tables. Existing data is untouched; Dexie
+    // just creates the new object stores.
+    this.version(2).stores({
+      mandiPrices: "commodity, fetchedAt",
+      mandiBaselines: "itemId, commodity, anchoredAt",
     });
   }
 }
