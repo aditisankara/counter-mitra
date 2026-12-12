@@ -9,6 +9,11 @@ export interface Resolved {
   item: Item | null;
   /** For `multiple`: the items to offer as buttons. */
   candidates: Item[];
+  /**
+   * For `unknown`: items that only sound similar. Offer them as a question;
+   * they carry no price until a person says yes.
+   */
+  guesses?: Item[];
   /** Price in rupees (answered/tap), from the item's stored price only. */
   priceRupees: number | null;
   quantityInBase: number | null;
@@ -72,6 +77,12 @@ export function resolveLookup(
     outcome: "unknown", item: null, candidates: [], priceRupees: null,
     quantityInBase: null, quantityLabel: null, phrase: pack.phrases.unknown,
   };
+
+  // Similar spelling only (bhindi ~ chini): not an answer, just a question to ask.
+  if (parse.kind === "lookup" && !parse.certain) {
+    const guesses = parse.candidates.map((c) => map.get(c.id)).filter((x): x is Item => x != null);
+    return { ...base, guesses };
+  }
 
   // Several options -> ask which (oil brands, rice grades).
   if (parse.multiple) {

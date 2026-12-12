@@ -1,25 +1,32 @@
 import { useRef, useState } from "react";
+import Icon from "../components/Icon";
 import OwnerDashboard from "./OwnerDashboard";
 import PinPad, { PinSetup } from "./PinPad";
 import { importBundle, parseImport } from "./ownerData";
 import { useOwner } from "./useOwner";
 
-export default function OwnerMode() {
+export default function OwnerMode({ onExit }: { onExit: () => void }) {
   const owner = useOwner();
 
-  if (!owner.ready) return <div className="owner-gate card">Loading…</div>;
-  if (!owner.hasPin) return <PinSetup onSet={owner.setPin} />;
+  if (!owner.ready) return <div className="pin-screen" />;
+  if (!owner.hasPin) return <div className="pin-screen"><ExitButton onExit={onExit} /><PinSetup onSet={owner.setPin} /></div>;
   if (!owner.unlocked) {
-    return <EnterPin onUnlock={owner.unlock} onRecovered={owner.recoverFromBackup} />;
+    return <EnterPin onExit={onExit} onUnlock={owner.unlock} onRecovered={owner.recoverFromBackup} />;
   }
 
-  return <OwnerDashboard lock={owner.lock} touch={owner.touch} changePin={owner.setPin} />;
+  return <OwnerDashboard lock={owner.lock} exit={onExit} touch={owner.touch} changePin={owner.setPin} />;
+}
+
+function ExitButton({ onExit }: { onExit: () => void }) {
+  return <button className="icon-btn pin-exit" aria-label="Back to counter" onClick={onExit}><Icon name="back" /></button>;
 }
 
 function EnterPin({
+  onExit,
   onUnlock,
   onRecovered,
 }: {
+  onExit: () => void;
   onUnlock: (pin: string) => Promise<boolean>;
   onRecovered: () => Promise<void>;
 }) {
@@ -47,7 +54,8 @@ function EnterPin({
   };
 
   return (
-    <div className="owner-lock-screen">
+    <div className="pin-screen">
+      <ExitButton onExit={onExit} />
       <PinPad title="Enter owner PIN" value={value} setValue={setValue} onSubmit={onSubmit} error={err} />
       <input
         ref={fileRef}
@@ -60,7 +68,7 @@ function EnterPin({
           event.target.value = "";
         }}
       />
-      <button className="forgot-pin" onClick={() => fileRef.current?.click()}>
+      <button className="text-btn" onClick={() => fileRef.current?.click()}>
         Forgot PIN? Restore from a backup
       </button>
     </div>

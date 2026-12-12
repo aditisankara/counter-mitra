@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { rupees } from "../../items/search";
 import {
   getMarketInsights,
   seedMandiHistoryIfEmpty,
@@ -10,12 +11,12 @@ import type { BuyTiming } from "../../mandi/trend";
 function timingLabel(t: BuyTiming): { text: string; cls: string } | null {
   if (!t.haveEnough) return null;
   if (t.verdict === "low") {
-    return { text: `Good time to stock up — ${Math.abs(t.currentVsMedianPct)}% below recent weeks`, cls: "buy-low" };
+    return { text: `Stock up, ${Math.abs(t.currentVsMedianPct)}% below usual`, cls: "buy-low" };
   }
   if (t.verdict === "high") {
-    return { text: `Hold off — ${t.currentVsMedianPct}% above recent weeks`, cls: "buy-high" };
+    return { text: `Wait, ${t.currentVsMedianPct}% above usual`, cls: "buy-high" };
   }
-  return { text: "Around its usual rate", cls: "buy-normal" };
+  return { text: "Usual rate", cls: "buy-normal" };
 }
 
 /**
@@ -31,7 +32,7 @@ export default function MandiMarket({
   onReviewPrice,
 }: {
   refreshKey: number;
-  onReviewPrice: () => void;
+  onReviewPrice: (itemId: number) => void;
 }) {
   const [insights, setInsights] = useState<MarketInsight[] | null>(null);
   const [localTick, setLocalTick] = useState(0);
@@ -58,75 +59,49 @@ export default function MandiMarket({
 
   const hasHistory = insights.some((it) => it.timing?.haveEnough);
 
+  const rates = insights.filter((it) => it.bargain);
+  const cheaper = insights.filter((it) => (it.cheapest?.deltaVsOwnPerKg ?? 0) > 0);
+  const timings = insights.flatMap((it) => {
+    const label = it.timing ? timingLabel(it.timing) : null;
+    return label ? [{ it, label }] : [];
+  });
+  const line = (it: MarketInsight, text: ReactNode, note?: string) => (
+    <button key={it.itemId} className="market-row" onClick={() => onReviewPrice(it.itemId)}>
+      <span>{it.itemName}{note && <small>{note}</small>}</span>
+      <span>{text}</span>
+    </button>
+  );
+  const empty = <p className="muted">Nothing yet. Choose your state in Mandi settings, then check prices.</p>;
+
   return (
-    <div className="card alert-group">
-      <span className="section-kicker">Market signals</span>
-      <h3>Your mandi numbers</h3>
-      <p className="muted">
-        Today's wholesale rate per kg, so you don't overpay a supplier. Wholesale is
-        not your shelf price — it's a floor to bargain from.
-      </p>
-
-      {insights.length === 0 ? (
-        <p className="muted">
-          No mandi numbers yet. Set your state and press "Check mandi prices now"
-          below. Only staples that trade in mandis appear here.
-        </p>
-      ) : (
-        <ul className="market-list">
-          {insights.map((it) => {
-            const timing = it.timing ? timingLabel(it.timing) : null;
-            return (
-              <Fragment key={it.itemId}>
-                {it.bargain && (
-                  <li className="market-row">
-                    <span className="signal-label">Bargaining number</span>
-                    <span className="market-item">{it.itemName}</span>
-                    <span className="market-fig">
-                      {it.itemName} mandi rate today is <strong>₹{it.bargain.perKg}/kg</strong>.
-                      Don’t overpay your supplier.
-                    </span>
-                    <span className="muted">
-                      {it.bargain.basis === "own" ? it.bargain.market : "Area average"}
-                    </span>
-                    <button onClick={onReviewPrice}>Review price</button>
-                  </li>
-                )}
-                {it.cheapest && it.cheapest.deltaVsOwnPerKg != null && it.cheapest.deltaVsOwnPerKg > 0 && (
-                  <li className="market-row">
-                    <span className="signal-label">Cheaper nearby</span>
-                    <span className="market-item">{it.itemName}</span>
-                    <span className="market-cheap">
-                      {it.cheapest.market} is ₹{it.cheapest.deltaVsOwnPerKg}/kg cheaper than your mandi.
-                    </span>
-                    <button onClick={onReviewPrice}>Review price</button>
-                  </li>
-                )}
-                {timing && (
-                  <li className="market-row">
-                    <span className="signal-label">Good time to buy</span>
-                    <span className="market-item">{it.itemName}</span>
-                    <span className={`market-buy ${timing.cls}`}>{timing.text}.</span>
-                    <button onClick={onReviewPrice}>Review price</button>
-                  </li>
-                )}
-              </Fragment>
-            );
-          })}
-        </ul>
-      )}
-
-      {!hasHistory && (
-        <div className="market-demo">
-          <button className="secondary" onClick={loadDemoHistory} disabled={seeding}>
-            {seeding ? "Loading…" : "Load 30-day sample history (demo)"}
-          </button>
-          <span className="muted">
-            Demo data, so "good time to buy" works right away. Real history builds up
-            on its own as you check prices daily.
-          </span>
-        </div>
-      )}
-    </div>
+    <>
+      <details className="fold">
+        <summary>Today’s mandi rates</summary>
+        {rates.length === 0 ? empty : (
+          <>
+            <p className="muted">Wholesale rate, to bargain from. It is not your shelf price.</p>
+            {rates.map((it) => line(it, `₹${it.bargain!.perKg}/kg`, it.bargain!.basis === "own" ? it.bargain!.market ?? undefined : "Area average"))}
+          </>
+        )}
+      </details>
+      <details className="fold">
+        <summary>Cheaper markets nearby</summary>
+        {cheaper.length === 0
+          ? (insights.length === 0 ? empty : <p className="muted">No nearby market is cheaper than yours right now.</p>)
+          : cheaper.map((it) => line(it, `${rupees(it.cheapest!.deltaVsOwnPerKg!)}/kg less`, it.cheapest!.market))}
+      </details>
+      <details className="fold">
+        <summary>Good time to buy</summary>
+        {timings.map(({ it, label }) => line(it, <span className={label.cls}>{label.text}</span>))}
+        {!hasHistory && (
+          <>
+            <p className="muted">This needs a few weeks of daily rates. You can try it with sample data.</p>
+            <button onClick={() => void loadDemoHistory()} disabled={seeding}>
+              {seeding ? "Loading…" : "Load 30 days of sample data"}
+            </button>
+          </>
+        )}
+      </details>
+    </>
   );
 }

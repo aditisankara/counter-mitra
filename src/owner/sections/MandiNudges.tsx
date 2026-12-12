@@ -7,7 +7,8 @@ import {
   getNudges,
   maybeRefreshMandi,
 } from "../../mandi/mandiData";
-import { nudgeMessage, type Nudge } from "../../mandi/nudge";
+import type { Nudge } from "../../mandi/nudge";
+import { rupees } from "../../items/search";
 import MandiMarket from "./MandiMarket";
 
 interface Config {
@@ -28,7 +29,7 @@ export default function MandiNudges({
   onReviewPrice,
 }: {
   onChange: () => void;
-  onReviewPrice: () => void;
+  onReviewPrice: (itemId: number) => void;
 }) {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [nudges, setNudges] = useState<Nudge[]>([]);
@@ -83,12 +84,35 @@ export default function MandiNudges({
     await reload();
   };
 
-  if (!cfg) return <div className="card">Loading…</div>;
+  if (!cfg) return <p className="muted">Loading…</p>;
 
   return (
-    <div className="mandi-section">
-      <details className="card mandi-setup">
-        <summary>Mandi setup</summary>
+    <>
+      {nudges.length === 0 ? (
+        <p className="muted intro">
+          Nothing to review. An item shows up here when its mandi rate rises by {cfg.threshold}% or
+          more after you set its price.
+        </p>
+      ) : (
+        nudges.map((n) => (
+          <section key={n.itemId} className="entry">
+            <h2>{n.itemName}</h2>
+            <p>
+              Mandi rate is up about {n.pctUp}% since you set {rupees(n.retailPrice)}
+              {n.baselineDate ? ` on ${n.baselineDate}` : ""}.
+            </p>
+            <div className="actions left">
+              <button className="primary" onClick={() => onReviewPrice(n.itemId)}>Change price</button>
+              <button onClick={() => void dismiss(n.itemId)}>Dismiss</button>
+            </div>
+          </section>
+        ))
+      )}
+
+      <h2 className="group">Before you buy</h2>
+      <MandiMarket refreshKey={tick} onReviewPrice={onReviewPrice} />
+      <details className="fold" open={!cfg.state || undefined}>
+        <summary>Mandi settings</summary>
         <p className="muted">
           Flags items whose wholesale (mandi) rate has risen since you last set the
           price. It only suggests a review — your price never changes on its own.
@@ -141,7 +165,7 @@ export default function MandiNudges({
           </select>
         </label>
 
-        <button className="secondary big-action" onClick={refresh} disabled={busy}>
+        <button className="primary wide-btn" onClick={refresh} disabled={busy}>
           {busy ? "Checking…" : "Check mandi prices now"}
         </button>
         {msg && <p className="muted">{msg}</p>}
@@ -152,31 +176,6 @@ export default function MandiNudges({
             : ""}
         </p>
       </details>
-
-      <MandiMarket refreshKey={tick} onReviewPrice={onReviewPrice} />
-
-      <div className="card alert-group">
-        <span className="section-kicker">Price moved</span>
-        <h3>Suggested reviews{nudges.length ? ` (${nudges.length})` : ""}</h3>
-        {nudges.length === 0 ? (
-          <p className="muted">
-            Nothing to review right now. Items appear here when their mandi rate
-            rises past your threshold.
-          </p>
-        ) : (
-          <ul className="nudge-list">
-            {nudges.map((n) => (
-              <li key={n.itemId} className="nudge">
-                <span className="nudge-text">🔼 {nudgeMessage(n)}</span>
-                <button onClick={onReviewPrice}>Review price</button>
-                <button className="secondary" onClick={() => dismiss(n.itemId)}>
-                  Dismiss
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    </>
   );
 }

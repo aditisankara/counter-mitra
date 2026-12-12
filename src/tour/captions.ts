@@ -36,11 +36,11 @@ const EN: Record<CaptionKey, Caption> = {
   price: { line: "It shows and says the price — only from your list, never a guess." },
   tapGrid: { line: "No internet? Tap the item here instead." },
   owner: { line: "Tap Owner to set a PIN. Prices are set here — no one else can change them." },
-  ownerWelcome: { line: "Owner mode keeps your prices, market alerts, and shop settings in one protected place." },
-  ownerPrices: { line: "Prices shows your catalogue and anything helpers asked for that Counter Mitra did not know." },
-  ownerAlerts: { line: "Alerts turns mandi rates into useful signals: what to bargain for, where it is cheaper, and when to buy." },
-  ownerSettings: { line: "Settings holds reply language, your PIN, backups, price history, and this walk-through." },
-  ownerDone: { line: "That is owner mode: set prices, review alerts, and keep the shop configured." },
+  ownerWelcome: { line: "This is owner mode. Hold the button to ask about a price, or to change one." },
+  ownerPrices: { line: "Your items are here. Search for one, then tap it to change its price." },
+  ownerAlerts: { line: "Look here when mandi rates rise, or when someone asks for an item you do not list." },
+  ownerSettings: { line: "Settings has language, your PIN, backups, price history, and this walk-through." },
+  ownerDone: { line: "That is owner mode. Your prices change only when you save them." },
   done: { line: "You're ready. Hold, speak, hear the price." },
 };
 

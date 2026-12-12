@@ -15,14 +15,14 @@ export function proposalText(p: PendingOwnerMutation, language: OwnerLanguage): 
 
 function localizedError(message: string, language: OwnerLanguage): string {
   if (language === "hi") {
-    if (/Set your state/.test(message)) return "लाइव APMC भाव देखने के लिए Alerts → Mandi setup में अपना राज्य दर्ज करें।";
+    if (/Set your state/.test(message)) return "लाइव APMC भाव देखने के लिए Prices to review → Mandi settings में अपना राज्य दर्ज करें।";
     if (/not available in the verified APMC/.test(message)) return "यह वस्तु अभी सत्यापित APMC सूची में उपलब्ध नहीं है।";
     if (/not enough|enough history|enough APMC/i.test(message)) return "इस वस्तु के लिए अभी पर्याप्त पुराना डेटा उपलब्ध नहीं है।";
     if (/Which item/.test(message)) return "कृपया बताइए कि आपका मतलब कौन-सी वस्तु या किस किस्म से है।";
     return `उपलब्ध डेटा से इसका उत्तर नहीं मिल सका। ${message}`;
   }
   if (language === "kn") {
-    if (/Set your state/.test(message)) return "ಲೈವ್ APMC ಬೆಲೆಗಾಗಿ Alerts → Mandi setupನಲ್ಲಿ ನಿಮ್ಮ ರಾಜ್ಯವನ್ನು ನಮೂದಿಸಿ.";
+    if (/Set your state/.test(message)) return "ಲೈವ್ APMC ಬೆಲೆಗಾಗಿ Prices to review → Mandi settingsನಲ್ಲಿ ನಿಮ್ಮ ರಾಜ್ಯವನ್ನು ನಮೂದಿಸಿ.";
     if (/not available in the verified APMC/.test(message)) return "ಈ ವಸ್ತು ಈಗ ಪರಿಶೀಲಿತ APMC ಪಟ್ಟಿಯಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.";
     if (/not enough|enough history|enough APMC/i.test(message)) return "ಈ ವಸ್ತುವಿಗೆ ಇನ್ನೂ ಸಾಕಷ್ಟು ಹಳೆಯ ಬೆಲೆ ಮಾಹಿತಿ ಇಲ್ಲ.";
     if (/Which item/.test(message)) return "ನೀವು ಯಾವ ವಸ್ತು ಅಥವಾ ಯಾವ ತಳಿಯನ್ನು ಉದ್ದೇಶಿಸಿದ್ದೀರಿ ಎಂದು ತಿಳಿಸಿ.";
