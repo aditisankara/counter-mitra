@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Owner — Alerts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0C6B47}a:hover{color:#09502F}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF6EC;color:#203027;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column">
+
+  <div style="background:#0C6B47;color:#EAF4EF;padding:16px 20px;display:flex;align-items:center;justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:9px;font-size:17px;font-weight:700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9EE7C3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Owner</div>
+    <button style="display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);color:#fff;border:none;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;cursor:pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lock</button>
+  </div>
+
+  <div style="display:flex;gap:8px;padding:12px 20px;background:#fff;border-bottom:1px solid #ECE4D4">
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;color:#6E7F74;font-weight:600;font-size:15px">Prices</span>
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;background:#13925C;color:#fff;font-weight:700;font-size:15px">Alerts</span>
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;color:#6E7F74;font-weight:600;font-size:15px">Settings</span>
+  </div>
+
+  <div style="flex:1 1 0;overflow:hidden;padding:14px 20px;display:flex;flex-direction:column;gap:11px">
+
+    <div style="font-size:13px;color:#6E7F74">From today's mandi (wholesale) prices · <b style="color:#0C6B47">advice only, never changes your price</b></div>
+
+    <!-- 1 bargaining -->
+    <div style="background:#fff;border:1px solid #ECE4D4;border-radius:16px;padding:13px;display:flex;gap:12px">
+      <div style="width:40px;height:40px;border-radius:12px;background:#E3F2E9;color:#13925C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12 12 4H5a1 1 0 0 0-1 1v7l8 8 8-8Z"/><circle cx="8.5" cy="8.5" r="1.3"/></svg></div>
+      <div><div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#13925C">Bargaining number</div><div style="font-size:15px;font-weight:600;margin-top:2px">Onion mandi rate today is <b>₹18/kg</b>. Don't overpay your supplier.</div></div>
+    </div>
+
+    <!-- 2 cheapest -->
+    <div style="background:#fff;border:1px solid #ECE4D4;border-radius:16px;padding:13px;display:flex;gap:12px">
+      <div style="width:40px;height:40px;border-radius:12px;background:#E3F2E9;color:#0C6B47;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+      <div><div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0C6B47">Cheaper nearby</div><div style="font-size:15px;font-weight:600;margin-top:2px">Onion is <b>₹3/kg less</b> at Kolar mandi than Bengaluru.</div></div>
+    </div>
+
+    <!-- 3 good time -->
+    <div style="background:#fff;border:1px solid #ECE4D4;border-radius:16px;padding:13px;display:flex;gap:12px">
+      <div style="width:40px;height:40px;border-radius:12px;background:#E3F2E9;color:#13925C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7 10 14l4-4 7 7"/><path d="M14 17h7v-7"/></svg></div>
+      <div><div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#13925C">Good time to buy</div><div style="font-size:15px;font-weight:600;margin-top:2px">Toor dal wholesale is low vs the last 3 weeks — stock up now.</div></div>
+    </div>
+
+    <!-- 4 price moved -->
+    <div style="background:#FFF3EE;border:1px solid #F3C9BC;border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:12px">
+        <div style="width:40px;height:40px;border-radius:12px;background:#FBE0D7;color:#E0533C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 20h20L12 2Z"/><path d="M12 9v5M12 17h.01"/></svg></div>
+        <div><div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#C23E28">Price moved</div><div style="font-size:15px;font-weight:600;margin-top:2px">Tomato wholesale jumped <b>+22%</b> this week — your shelf price hasn't changed.</div></div>
+      </div>
+      <div style="display:flex;gap:9px">
+        <button style="flex:1;background:#fff;border:1px solid #E5CEC5;border-radius:11px;padding:9px;font-size:14px;font-weight:600;color:#6E7F74;cursor:pointer">Dismiss</button>
+        <button style="flex:1;background:#E0533C;border:none;border-radius:11px;padding:9px;font-size:14px;font-weight:700;color:#fff;cursor:pointer">Review price</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals(){ return {}; } }
+</script>
+</body>
+</html>

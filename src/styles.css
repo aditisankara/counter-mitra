@@ -1,14 +1,19 @@
 :root {
-  --bg: #0b1512;
-  --card: #13211c;
-  --ink: #eaf4ef;
-  --muted: #8aa79b;
-  --line: #244034;
-  --accent: #19a974;
-  --accent-ink: #052016;
-  --ok: #46c88a;
-  --slow: #e0a63a;
-  --err: #e86a6a;
+  /* Light "grocery-fresh" theme: warm cream ground, leaf-green accent. */
+  --bg: #fbf6ec;
+  --card: #ffffff;
+  --ink: #203027;
+  --muted: #6e7f74;
+  --line: #e7ddc9;
+  --accent: #13925c;
+  --accent-ink: #fbf6ec;
+  --ok: #0c7a4e;
+  --slow: #a3640f;
+  --err: #c23e28;
+  /* Surfaces */
+  --field-bg: #f6f1e5;
+  --btn-bg: #ffffff;
+  --tint: #e3f2e9;
   --radius: 14px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -73,6 +78,7 @@ body {
   border-radius: var(--radius);
   padding: 16px;
   margin: 14px 0;
+  box-shadow: 0 1px 2px rgba(32, 48, 39, 0.05);
 }
 
 .muted { color: var(--muted); }
@@ -107,7 +113,7 @@ h2 { margin-top: 0; }
   margin-top: 5px;
   padding: 11px 12px;
   font-size: 16px;
-  background: #0d1a15;
+  background: var(--field-bg);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -122,7 +128,7 @@ h2 { margin-top: 0; }
   padding: 4px 8px;
   border-left: 2px solid var(--accent);
   color: var(--ink);
-  background: #0e1b16;
+  background: var(--field-bg);
   border-radius: 4px;
 }
 .stats-actions { display: flex; gap: 8px; margin-left: auto; }
@@ -160,7 +166,7 @@ button {
   cursor: pointer;
   border-radius: 9px;
   border: 1px solid var(--line);
-  background: #15271f;
+  background: var(--btn-bg);
   color: var(--ink);
   padding: 8px 12px;
   font-size: 14px;
@@ -207,9 +213,9 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding-bottom: 8px;
 }
 .offline-banner {
-  background: #4a2a12;
-  color: #ffd9a8;
-  border: 1px solid #7a481f;
+  background: #fbeedc;
+  color: #8a5a1c;
+  border: 1px solid #ead3ae;
   border-radius: 10px;
   padding: 10px 12px;
   font-weight: 600;
@@ -226,6 +232,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   border-radius: 18px;
   border: 2px solid var(--line);
   background: var(--card);
+  box-shadow: 0 2px 10px rgba(32, 48, 39, 0.06);
   transition: background 0.15s, border-color 0.15s;
 }
 .status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -245,13 +252,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 /* State colours — display + button share the class. */
 .s-idle { }
-.s-listen { border-color: var(--err); background: #3a1414; }
-.s-think { border-color: var(--slow); background: #3a3012; }
-.s-answer { border-color: var(--ok); background: #113524; }
-.s-multiple { border-color: #4a7bd0; background: #142338; }
-.s-unknown { border-color: var(--slow); background: #40260f; }
-.s-silence { border-color: var(--slow); background: #3a3012; }
-.s-error { border-color: var(--err); background: #3a1414; }
+.s-listen { border-color: var(--err); background: #fbe7e1; }
+.s-think { border-color: var(--slow); background: #fbefd9; }
+.s-answer { border-color: var(--ok); background: #e3f2e9; }
+.s-multiple { border-color: #3f6fc4; background: #e6edf9; }
+.s-unknown { border-color: var(--slow); background: #fbefd9; }
+.s-silence { border-color: var(--slow); background: #fbefd9; }
+.s-error { border-color: var(--err); background: #fbe7e1; }
 
 .hold-btn {
   flex: 0 0 auto;
@@ -267,11 +274,12 @@ button:disabled { opacity: 0.5; cursor: default; }
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 800;
+  box-shadow: 0 12px 28px rgba(19, 146, 92, 0.3);
   touch-action: none;
   user-select: none;
 }
 .hold-btn.s-listen { background: var(--err); color: #fff; animation: pulse 0.9s infinite; }
-.hold-btn.s-think { background: var(--slow); color: #201800; }
+.hold-btn.s-think { background: var(--slow); color: #fff; }
 .hold-btn:disabled { opacity: 0.85; }
 .hold-icon { font-size: 76px; line-height: 1; }
 .hold-label { font-size: 26px; }
@@ -296,7 +304,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding: 20px 18px;
   font-size: 22px;
   font-weight: 600;
-  background: #15271f;
+  background: var(--btn-bg);
   border: 1px solid var(--line);
   border-radius: 14px;
 }
@@ -323,7 +331,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   gap: 2px;
   padding: 18px 14px;
   border-radius: 14px;
-  background: #15271f;
+  background: var(--btn-bg);
   border: 1px solid var(--line);
 }
 .gi-name { font-size: 18px; font-weight: 600; }
@@ -370,7 +378,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .owner-body { margin-top: 10px; }
 .lang-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
 .lang-picker label { display: flex; align-items: center; gap: 8px; }
-.lang-picker select { padding: 8px 10px; font-size: 15px; background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.lang-picker select { padding: 8px 10px; font-size: 15px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 
 .add-toggle { width: 100%; margin-bottom: 12px; }
 .erow {
@@ -382,11 +390,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .erow-name { font-size: 17px; font-weight: 600; }
 .erow-aliases { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .erow-price { display: flex; align-items: center; gap: 4px; }
-.erow-price input { width: 72px; padding: 8px; font-size: 16px; text-align: right; background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.erow-price input { width: 72px; padding: 8px; font-size: 16px; text-align: right; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 .erow-actions { display: flex; gap: 6px; }
 .erow-edit { flex-direction: column; align-items: stretch; }
 .erow-edit label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-.erow-edit input, .erow-edit select { display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px; background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.erow-edit input, .erow-edit select { display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 .erow-edit-row { display: flex; gap: 10px; }
 .erow-edit-row label { flex: 1; }
 
@@ -406,7 +414,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .miss-count { font-size: 12px; color: var(--slow); }
 .miss-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .miss-form label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0; }
-.miss-form input, .miss-form select { display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px; background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.miss-form input, .miss-form select { display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 .miss-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .miss-tabs button.active { background: var(--accent); color: var(--accent-ink); border: none; }
 
@@ -424,7 +432,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .mandi-section .field { display: block; font-size: 13px; color: var(--muted); margin: 10px 0; }
 .mandi-section .field input, .mandi-section .field select {
   display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px;
-  background: #0d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+  background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
 }
 .nudge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .nudge {
@@ -432,3 +440,20 @@ button:disabled { opacity: 0.5; cursor: default; }
   background: var(--card); border: 1px solid var(--slow); border-radius: 12px;
 }
 .nudge-text { flex: 1; font-size: 15px; }
+
+/* Owner "Market" panel — bargaining number, cheapest mandi, buy-timing. */
+.market-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.market-row {
+  display: grid; gap: 2px; padding: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+}
+.market-item { font-size: 16px; font-weight: 600; color: var(--ink); }
+.market-fig { font-size: 15px; }
+.market-fig strong { color: var(--ink); }
+.market-cheap { font-size: 14px; color: var(--ok); }
+.market-buy { font-size: 14px; font-weight: 600; }
+.market-buy.buy-low { color: var(--ok); }
+.market-buy.buy-high { color: var(--slow); }
+.market-buy.buy-normal { color: var(--muted); font-weight: 400; }
+.market-demo { margin-top: 12px; display: grid; gap: 6px; }
+.market-demo .muted { font-size: 13px; }

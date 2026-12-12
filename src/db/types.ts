@@ -225,6 +225,10 @@ export interface Settings {
   mandiCompareDistricts?: string[];
   /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
   mandiLastFetchAt?: number;
+  /** Counter walk-through: when the helper tour was last completed/skipped (epoch ms). Unset = never shown. */
+  tourSeenAt?: number;
+  /** Owner walk-through: when the owner tour was last completed/skipped (epoch ms). Unset = never shown. */
+  ownerTourSeenAt?: number;
   /** Rupee value shown is rounded to nearest rupee for speech + display. */
   schemaVersion: number;
 }

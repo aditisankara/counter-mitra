@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { db, getSettings } from "../db/db";
+import type { Settings } from "../db/types";
+import { Speaker, warmUpVoices } from "../speech/speak";
+import { captionFor, tourLang, ttsLocalesFor, type TourLang } from "./captions";
+import type { TourStep } from "./steps";
+
+type SeenKey = "tourSeenAt" | "ownerTourSeenAt";
+
+export interface TourApi {
+  active: boolean;
+  index: number;
+  total: number;
+  step: TourStep | null;
+  lang: TourLang;
+  next: () => void;
+  skip: () => void;
+  /** Start from the beginning, ignoring the "seen" flag (the "Show me how" button). */
+  replay: () => void;
+}
+
+export interface UseTourOptions {
+  steps: TourStep[];
+  seenKey: SeenKey;
+  /** Begin automatically (once) when this becomes true and the tour was never seen. */
+  autoStart: boolean;
+  /** Current counter phase, for steps with advanceOnAnswered. */
+  phase?: string;
+}
+
+/**
+ * Drives a walk-through: tracks the current step, persists a per-tour "seen"
+ * flag in Settings, speaks each caption in the owner's reply language (device
+ * TTS; text is always on screen as the offline fallback), and auto-advances the
+ * live step when the counter answers.
+ */
+export function useTour(opts: UseTourOptions): TourApi {
+  const { steps, seenKey, autoStart, phase } = opts;
+  const [active, setActive] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [lang, setLang] = useState<TourLang>("en");
+  // null = settings not loaded yet; true/false = whether this tour was seen.
+  const [seen, setSeen] = useState<boolean | null>(null);
+
+  const speakerRef = useRef<Speaker | null>(null);
+  const startedRef = useRef(false); // auto-start only once per mount
+
+  // Load the reply language + seen flag; prepare a speaker.
+  useEffect(() => {
+    let alive = true;
+    warmUpVoices();
+    (async () => {
+      const s = await getSettings();
+      if (!alive) return;
+      const l = tourLang(s.replyLanguage);
+      setLang(l);
+      setSeen(Boolean(s[seenKey]));
+      speakerRef.current = new Speaker({ locales: ttsLocalesFor(l) });
+    })();
+    return () => {
+      alive = false;
+      speakerRef.current?.cancel();
+    };
+  }, [seenKey]);
+
+  const total = steps.length;
+
+  const persistSeen = useCallback(() => {
+    const patch: Partial<Settings> = { [seenKey]: Date.now() };
+    void db.settings.update("singleton", patch);
+    setSeen(true);
+  }, [seenKey]);
+
+  const begin = useCallback(() => {
+    if (!steps.length) return;
+    startedRef.current = true;
+    setIndex(0);
+    setActive(true);
+  }, [steps.length]);
+
+  const finish = useCallback(() => {
+    speakerRef.current?.cancel();
+    setActive(false);
+    persistSeen();
+  }, [persistSeen]);
+
+  const next = useCallback(() => {
+    setIndex((i) => {
+      if (i + 1 >= total) {
+        finish();
+        return i;
+      }
+      return i + 1;
+    });
+  }, [total, finish]);
+
+  const skip = useCallback(() => finish(), [finish]);
+
+  const replay = useCallback(() => {
+    speakerRef.current?.cancel();
+    begin();
+  }, [begin]);
+
+  // Auto-start once, when ready, settings have loaded, and never seen.
+  useEffect(() => {
+    if (autoStart && seen === false && !startedRef.current) begin();
+  }, [autoStart, seen, begin]);
+
+  // Speak the current caption whenever the step changes while active.
+  useEffect(() => {
+    if (!active) return;
+    const step = steps[index];
+    if (!step) return;
+    const sp = speakerRef.current;
+    if (!sp) return;
+    const cap = captionFor(lang, step.caption);
+    void sp.speak(cap.line, ttsLocalesFor(lang));
+  }, [active, index, lang, steps]);
+
+  // Auto-advance the live step the moment the counter answers.
+  useEffect(() => {
+    if (!active) return;
+    const step = steps[index];
+    if (step?.advanceOnAnswered && phase === "answered") next();
+  }, [active, index, steps, phase, next]);
+
+  return {
+    active,
+    index,
+    total,
+    step: active ? (steps[index] ?? null) : null,
+    lang,
+    next,
+    skip,
+    replay,
+  };
+}

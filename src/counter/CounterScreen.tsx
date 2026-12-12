@@ -5,6 +5,7 @@ import { useWakeLock } from "./useWakeLock";
 import { sounds } from "./sounds";
 import TapGrid from "./TapGrid";
 import SetupCheck from "./SetupCheck";
+import { Tour, useTour, counterTour } from "../tour";
 
 type View = "counter" | "grid" | "setup";
 
@@ -24,6 +25,15 @@ export default function CounterScreen() {
   const c = useCounter();
   const [view, setView] = useState<View>("counter");
   useWakeLock(view === "counter");
+
+  // First-run walk-through for the helper. Auto-starts once the list is seeded;
+  // its live step auto-advances when the counter answers (phase "answered").
+  const tour = useTour({
+    steps: counterTour,
+    seenKey: "tourSeenAt",
+    autoStart: c.ready && c.items.length > 0,
+    phase: c.phase,
+  });
 
   // State-change SOUND (pairs with colour + icon; never text alone).
   useEffect(() => {
@@ -63,7 +73,7 @@ export default function CounterScreen() {
         </div>
       )}
 
-      <div className={`display ${st.cls}`}>
+      <div className={`display ${st.cls}`} data-tour="price">
         {c.phase === "answered" && a?.item ? (
           <AnswerView
             name={a.displayName ?? a.item.name}
@@ -110,6 +120,7 @@ export default function CounterScreen() {
       </div>
 
       <button
+        data-tour="hold"
         className={`hold-btn ${st.cls}`}
         disabled={!c.ready || !c.online || c.phase === "thinking"}
         onPointerDown={() => void c.start()}
@@ -129,10 +140,13 @@ export default function CounterScreen() {
       </button>
 
       <div className="counter-foot">
-        <button onClick={() => setView("grid")}>▦ Tap grid</button>
+        <button data-tour="tapgrid" onClick={() => setView("grid")}>▦ Tap grid</button>
+        <button onClick={tour.replay}>❔ Show me how</button>
         <span className="engine muted">{c.engineLabel}</span>
         <button onClick={() => setView("setup")}>⚙ Setup</button>
       </div>
+
+      <Tour api={tour} />
     </div>
   );
 }

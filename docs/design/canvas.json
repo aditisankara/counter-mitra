@@ -1,0 +1,44 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-10T00:00:00Z" },
+  "title": "Counter Mitra — Counter & Owner design",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 600, "h": 980, "title": "Design language" },
+    "CounterIdle.dc.html": { "x": 0, "y": 1340, "w": 390, "h": 844, "title": "Counter · ready" },
+    "CounterListening.dc.html": { "x": 470, "y": 1340, "w": 390, "h": 844, "title": "Counter · listening" },
+    "CounterAnswer.dc.html": { "x": 940, "y": 1340, "w": 390, "h": 844, "title": "Counter · the price" },
+    "CounterMore.dc.html": { "x": 1410, "y": 1340, "w": 390, "h": 844, "title": "Counter · which one / tap grid" },
+    "OwnerLock.dc.html": { "x": 0, "y": 2464, "w": 390, "h": 844, "title": "Owner · locked" },
+    "OwnerPrices.dc.html": { "x": 470, "y": 2464, "w": 390, "h": 844, "title": "Owner · Prices" },
+    "OwnerAlerts.dc.html": { "x": 940, "y": 2464, "w": 390, "h": 844, "title": "Owner · Alerts" },
+    "OwnerSettings.dc.html": { "x": 1410, "y": 2464, "w": 390, "h": 844, "title": "Owner · Settings" },
+    "TourWelcome.dc.html": { "x": 0, "y": 3588, "w": 390, "h": 844, "title": "Tour · welcome" },
+    "TourTryIt.dc.html": { "x": 470, "y": 3588, "w": 390, "h": 844, "title": "Tour · try it (hero)" },
+    "TourOwnerAlerts.dc.html": { "x": 940, "y": 3588, "w": 390, "h": 844, "title": "Tour · owner alerts" },
+    "TourDone.dc.html": { "x": 1410, "y": 3588, "w": 390, "h": 844, "title": "Tour · ready" }
+  },
+  "order": [
+    "Main.dc.html",
+    "CounterIdle.dc.html",
+    "CounterListening.dc.html",
+    "CounterAnswer.dc.html",
+    "CounterMore.dc.html",
+    "OwnerLock.dc.html",
+    "OwnerPrices.dc.html",
+    "OwnerAlerts.dc.html",
+    "OwnerSettings.dc.html",
+    "TourWelcome.dc.html",
+    "TourTryIt.dc.html",
+    "TourOwnerAlerts.dc.html",
+    "TourDone.dc.html"
+  ],
+  "notes": {
+    "nA": { "x": 0, "y": -240, "text": "Foundations — a grocery voice language", "kind": "title1", "maxW": 600, "color": "green" },
+    "nB": { "x": 0, "y": 1100, "text": "Counter mode — the price helper", "kind": "title1", "maxW": 1800, "color": "green" },
+    "nC": { "x": 0, "y": 2224, "text": "Owner mode — Prices · Alerts · Settings", "kind": "title1", "maxW": 1800, "color": "green" },
+    "nD": { "x": 0, "y": 3348, "text": "Intro tour — a voice-narrated walk-through", "kind": "title1", "maxW": 1800, "color": "green" }
+  },
+  "designSystems": []
+}

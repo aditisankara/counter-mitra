@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tour — try it</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0C6B47}a:hover{color:#09502F}
+@keyframes cmPulse{0%{transform:scale(1);opacity:.7}70%{transform:scale(1.5);opacity:0}100%{opacity:0}}
+.cm-ring{animation:cmPulse 1.8s ease-out infinite}
+.cm-ring2{animation:cmPulse 1.8s ease-out infinite;animation-delay:.6s}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;overflow:hidden;background:#FBF6EC;color:#203027;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+
+  <!-- counter behind -->
+  <div style="position:absolute;inset:0;padding:18px 20px;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:30px;height:30px;border-radius:9px;background:#13925C"></div>
+      <strong style="font-size:16px">Sri Lakshmi Stores</strong>
+    </div>
+    <div style="flex:1 1 0;margin:14px 0;background:#fff;border:1px solid #ECE4D4;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center">
+      <div style="width:70px;height:70px;border-radius:50%;background:#E3F2E9"></div>
+      <div style="font-size:22px;font-weight:700;color:#8FA99C">Ask a price</div>
+    </div>
+  </div>
+
+  <!-- spotlight over the hold button (dims the rest) -->
+  <div style="position:absolute;left:20px;right:20px;bottom:120px;height:150px;border-radius:30px;box-shadow:0 0 0 9999px rgba(8,26,18,.84)"></div>
+
+  <!-- the lit hold button -->
+  <div style="position:absolute;left:20px;right:20px;bottom:120px;height:150px;border-radius:26px;background:#13925C;color:#FBF6EC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 30px rgba(19,146,92,.45)">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#FBF6EC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+    <span style="font-size:22px;font-weight:700">Hold &amp; speak</span>
+  </div>
+  <!-- press hint rings -->
+  <div class="cm-ring" style="position:absolute;left:50%;bottom:195px;width:120px;height:120px;margin-left:-60px;border:3px solid #9EE7C3;border-radius:50%"></div>
+  <div class="cm-ring2" style="position:absolute;left:50%;bottom:195px;width:120px;height:120px;margin-left:-60px;border:3px solid #9EE7C3;border-radius:50%"></div>
+
+  <!-- caption card -->
+  <div style="position:absolute;left:24px;right:24px;top:150px;background:#fff;border-radius:20px;padding:20px;box-shadow:0 18px 40px rgba(0,0,0,.35)">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:40px;height:40px;border-radius:12px;background:#E3F2E9;color:#13925C;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></div>
+      <div style="font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#13925C">Your turn</div>
+    </div>
+    <div style="font-size:21px;font-weight:700;margin:12px 0 8px">Hold the button and say an item</div>
+    <div style="display:inline-block;background:#E3F2E9;color:#0C6B47;font-weight:700;padding:8px 14px;border-radius:999px;font-size:16px">"do kilo pyaaz"</div>
+    <div style="font-size:14px;color:#6E7F74;margin-top:12px">Listening for your price… it moves on by itself when the price appears.</div>
+    <div style="display:flex;gap:7px;margin-top:16px">
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+      <span style="width:22px;height:7px;border-radius:999px;background:#13925C"></span>
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+      <span style="width:7px;height:7px;border-radius:999px;background:#D7E4DC"></span>
+    </div>
+  </div>
+
+  <!-- skip -->
+  <button style="position:absolute;right:20px;top:20px;padding:8px 16px;height:38px;border-radius:999px;border:1px solid #2F5244;background:rgba(8,26,18,.5);color:#EAF4EF;font-size:14px;font-weight:600;cursor:pointer">Skip</button>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals(){ return {}; } }
+</script>
+</body>
+</html>

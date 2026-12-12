@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Counter — listening</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0C6B47}a:hover{color:#09502F}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF6EC;color:#203027;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column">
+
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:30px;height:30px;border-radius:9px;background:#13925C;display:flex;align-items:center;justify-content:center;flex:none">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FBF6EC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+      </div>
+      <strong style="font-size:16px">Sri Lakshmi Stores</strong>
+    </div>
+    <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#0C6B47;background:#E3F2E9;padding:5px 9px;border-radius:999px"><span style="width:7px;height:7px;border-radius:50%;background:#13925C;box-shadow:0 0 6px #13925C"></span>Sarvam</span>
+  </div>
+
+  <!-- display: listening -->
+  <div style="flex:1 1 0;margin:4px 20px 0;background:#0C6B47;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:24px;color:#EAF4EF">
+    <div style="display:flex;align-items:flex-end;gap:7px;height:76px">
+      <span style="width:9px;height:30px;border-radius:5px;background:#9EE7C3"></span>
+      <span style="width:9px;height:58px;border-radius:5px;background:#9EE7C3"></span>
+      <span style="width:9px;height:76px;border-radius:5px;background:#FBF6EC"></span>
+      <span style="width:9px;height:44px;border-radius:5px;background:#9EE7C3"></span>
+      <span style="width:9px;height:66px;border-radius:5px;background:#FBF6EC"></span>
+      <span style="width:9px;height:34px;border-radius:5px;background:#9EE7C3"></span>
+      <span style="width:9px;height:52px;border-radius:5px;background:#9EE7C3"></span>
+    </div>
+    <div>
+      <div style="font-size:26px;font-weight:700">Listening…</div>
+      <div style="font-size:16px;color:#9EE7C3;margin-top:8px">Keep holding — speak now</div>
+    </div>
+    <div style="font-size:15px;background:rgba(255,255,255,.12);padding:8px 16px;border-radius:999px">"do kilo pyaaz"</div>
+  </div>
+
+  <!-- hold button: active -->
+  <div style="padding:22px 20px 10px">
+    <button style="width:100%;height:150px;border:none;border-radius:26px;background:#E0533C;color:#FBF6EC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 12px 28px rgba(224,83,60,.4)">
+      <span style="width:34px;height:34px;border-radius:50%;background:#FBF6EC;display:flex;align-items:center;justify-content:center"><span style="width:16px;height:16px;border-radius:50%;background:#E0533C"></span></span>
+      <span style="font-size:22px;font-weight:700">Release to ask</span>
+    </button>
+  </div>
+
+  <div style="text-align:center;font-size:14px;color:#6E7F74;padding:6px 20px 24px">Let go when you've said it</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals(){ return {}; } }
+</script>
+</body>
+</html>

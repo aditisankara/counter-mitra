@@ -34,7 +34,7 @@ export default function App() {
       <nav className="top-nav">
         <a href="#counter" className={view === "counter" ? "active" : ""}>Counter</a>
         <a href="#lab" className={view === "lab" ? "active" : ""}>Lab</a>
-        <a href="#owner" className={view === "owner" ? "active" : ""}>Owner</a>
+        <a href="#owner" data-tour="owner" className={view === "owner" ? "active" : ""}>Owner</a>
         <EngineBadge />
       </nav>
 

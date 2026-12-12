@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Owner — Prices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0C6B47}a:hover{color:#09502F}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF6EC;color:#203027;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column">
+
+  <!-- owner header -->
+  <div style="background:#0C6B47;color:#EAF4EF;padding:16px 20px;display:flex;align-items:center;justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:9px;font-size:17px;font-weight:700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9EE7C3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Owner</div>
+    <button style="display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);color:#fff;border:none;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;cursor:pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lock</button>
+  </div>
+
+  <!-- pillar nav -->
+  <div style="display:flex;gap:8px;padding:12px 20px;background:#fff;border-bottom:1px solid #ECE4D4">
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;background:#13925C;color:#fff;font-weight:700;font-size:15px">Prices</span>
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;color:#6E7F74;font-weight:600;font-size:15px">Alerts</span>
+    <span style="flex:1;text-align:center;padding:10px;border-radius:12px;color:#6E7F74;font-weight:600;font-size:15px">Settings</span>
+  </div>
+
+  <div style="flex:1 1 0;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+
+    <!-- missing items -->
+    <div style="background:#FBEEDC;border-radius:16px;padding:14px">
+      <div style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#8A5A1C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8923A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4 1.5c0 1.5-2 2-2 3.5M12 17h.01"/></svg>Heard but not known · 2</div>
+      <div style="font-size:13px;color:#8A5A1C;margin-top:4px">The counter heard these — add them once so it learns your shop's names.</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button style="flex:1;background:#fff;border:1px solid #EAD3AE;border-radius:12px;padding:10px;cursor:pointer;font-size:14px;font-weight:600;color:#203027">"sabun" <span style="color:#8A5A1C">×3  + Add</span></button>
+        <button style="flex:1;background:#fff;border:1px solid #EAD3AE;border-radius:12px;padding:10px;cursor:pointer;font-size:14px;font-weight:600;color:#203027">"maggi" <span style="color:#8A5A1C">×2  + Add</span></button>
+      </div>
+    </div>
+
+    <!-- price list -->
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6E7F74">Your prices · 24 items</div>
+      <button style="font-size:14px;font-weight:700;color:#0C6B47;background:none;border:none;cursor:pointer">+ Add</button>
+    </div>
+
+    <div style="flex:1 1 0;background:#fff;border:1px solid #ECE4D4;border-radius:16px;overflow:hidden">
+      <button style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border:none;border-bottom:1px solid #F1EADB;background:#fff;cursor:pointer;text-align:left"><span><span style="font-size:16px;font-weight:700">प्याज़</span> <span style="color:#6E7F74;font-size:13px">Onion</span></span><span style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#0C6B47">₹30/kg</b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C6BE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+      <button style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border:none;border-bottom:1px solid #F1EADB;background:#fff;cursor:pointer;text-align:left"><span><span style="font-size:16px;font-weight:700">आलू</span> <span style="color:#6E7F74;font-size:13px">Potato</span></span><span style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#0C6B47">₹25/kg</b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C6BE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+      <button style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border:none;border-bottom:1px solid #F1EADB;background:#fff;cursor:pointer;text-align:left"><span><span style="font-size:16px;font-weight:700">चावल</span> <span style="color:#6E7F74;font-size:13px">Rice</span></span><span style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#0C6B47">₹58/kg</b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C6BE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+      <button style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border:none;border-bottom:1px solid #F1EADB;background:#fff;cursor:pointer;text-align:left"><span><span style="font-size:16px;font-weight:700">तूर दाल</span> <span style="color:#6E7F74;font-size:13px">Toor dal</span></span><span style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#0C6B47">₹140/kg</b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C6BE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+      <button style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border:none;background:#fff;cursor:pointer;text-align:left"><span><span style="font-size:16px;font-weight:700">दूध</span> <span style="color:#6E7F74;font-size:13px">Milk</span></span><span style="display:flex;align-items:center;gap:8px"><b style="font-size:16px;color:#0C6B47">₹28/L</b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C6BE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals(){ return {}; } }
+</script>
+</body>
+</html>
