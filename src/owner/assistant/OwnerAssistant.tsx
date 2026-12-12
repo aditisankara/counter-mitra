@@ -208,6 +208,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const resting = !answer && !heard && !pending;
   const mic = (extra: string) => (
     <button
+      data-tour="assistant"
       className={`mic ${extra}${listening ? " live" : ""}${phase === "thinking" ? " busy" : ""}`}
       aria-label={listening ? "Listening. Release when done" : pending ? "Hold and say yes or no" : COPY[language].mic}
       disabled={phase === "loading" || phase === "thinking"}

@@ -54,8 +54,8 @@ export function phraseSimilarity(query: string, term: string): number {
 
 /**
  * Even out spellings that sound the same when Hindi/Kannada words are written in
- * Latin letters: cheeni/chini, pyaaz/pyaj, aaloo/alu, sakkare/sakare. Other
- * scripts pass through unchanged.
+ * Latin letters: cheeni/chini, pyaaz/pyaj, aaloo/alu, sakkare/sakare. Kannada
+ * script gets the same treatment for vowel length.
  */
 export function foldSpelling(word: string): string {
   return word
@@ -65,7 +65,12 @@ export function foldSpelling(word: string): string {
     .replace(/z/g, "j")
     .replace(/w/g, "v")
     .replace(/ph/g, "f")
-    .replace(/([a-z])\1+/g, "$1");
+    .replace(/([a-z])\1+/g, "$1")
+    // Kannada: recognition often swaps long and short vowels (ಬೇಳೆ heard as ಬೆಳೆ).
+    // Text arrives decomposed, so a long e/i/o is the short one plus U+0CD5.
+    .replace(/\u0CD5/g, "")
+    .replace(/(?<!\u0CC6)\u0CC2/g, "\u0CC1")
+    .replace(/ಬಿಳೆ/g, "ಬೆಳೆ"); // ಬೇಳೆ (dal) is also heard as ಬೀಳೆ
 }
 
 /** Shortest word where one wrong letter is still clearly a misspelling. */
@@ -84,10 +89,29 @@ export function sameWord(a: string, b: string): boolean {
     Math.max(x.length, y.length) >= TYPO_MIN_LENGTH && levenshtein(x, y) <= 1;
 }
 
-/** Every word of `query` is surely a word of `term` ("dal chini" = "dalchini" too). */
+const JOINERS = new Set(["ka", "ki", "ke"]);
+
+/**
+ * `query` is the whole of `term`, not just part of it: "atta" is the whole of
+ * "atta" but only part of "besan atta". Ignores ka/ki/ke and word spacing.
+ */
+export function wholePhrase(query: string, term: string): boolean {
+  const words = (s: string) => s.split(/\s+/).filter((w) => w && !JOINERS.has(w));
+  const q = words(query);
+  const t = words(term);
+  if (!q.length || !t.length) return false;
+  return (q.length === t.length && q.every((w, i) => sameWord(w, t[i]))) ||
+    foldSpelling(q.join("")) === foldSpelling(t.join(""));
+}
+
+/**
+ * Every word of `query` is a word of `term` ("dal chini" = "dalchini" too). A
+ * misspelt word only counts when it is the whole name: one letter turns "sabun"
+ * (soap) into "sabut", which is merely one word of "sabut urad".
+ */
 export function samePhrase(query: string, term: string): boolean {
   const q = query.split(/\s+/).filter(Boolean);
   const t = term.split(/\s+/).filter(Boolean);
   if (!q.length || !t.length) return false;
-  return q.every((w) => t.some((x) => sameWord(w, x))) || foldSpelling(q.join("")) === foldSpelling(t.join(""));
+  return wholePhrase(query, term) || q.every((w) => t.some((x) => foldSpelling(w) === foldSpelling(x)));
 }

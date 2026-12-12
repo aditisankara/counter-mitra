@@ -31,27 +31,25 @@ export interface CommodityMap {
  */
 export const COMMODITY_BY_ITEM: Record<string, CommodityMap> = {
   Sugar: { key: "sugar", match: ["sugar"] },
-  Salt: { key: "salt", match: ["salt"] },
   // Flours track their grain's wholesale rate (close enough for a review nudge).
   "Wheat flour": { key: "wheat", match: ["wheat"] },
-  "Gram flour": { key: "bengal-gram", match: ["bengal gram", "gram dal", "chana"] },
+  Besan: { key: "bengal-gram", match: ["bengal gram", "gram dal", "chana"] },
 
   // Rice grades all track the wholesale "Rice"/"Paddy" rate.
-  "Basmati rice": { key: "rice", match: ["rice", "paddy", "dhan"] },
-  "Sona Masoori rice": { key: "rice", match: ["rice", "paddy", "dhan"] },
+  "Sona Masoori regular": { key: "rice", match: ["rice", "paddy", "dhan"] },
+  "Sona Masoori premium": { key: "rice", match: ["rice", "paddy", "dhan"] },
+  "Sona Masoori old": { key: "rice", match: ["rice", "paddy", "dhan"] },
+  Basmati: { key: "rice", match: ["rice", "paddy", "dhan"] },
   "Idli rice": { key: "rice", match: ["rice", "paddy", "dhan"] },
+  "Red rice": { key: "rice", match: ["rice", "paddy", "dhan"] },
 
   // Dals.
   "Toor dal": { key: "tur", match: ["arhar", "tur", "red gram"] },
   "Moong dal": { key: "moong", match: ["moong", "green gram"] },
   "Chana dal": { key: "chana", match: ["bengal gram", "gram dal", "chana"] },
-  "Urad dal": { key: "urad", match: ["black gram", "urd", "urad"] },
+  "Urad split": { key: "urad", match: ["black gram", "urd", "urad"] },
+  "Urad whole": { key: "urad", match: ["black gram", "urd", "urad"] },
   "Masoor dal": { key: "masoor", match: ["masur", "masoor", "lentil"] },
-
-  // Edible oils (track the oilseed/oil wholesale rate).
-  "Mustard oil": { key: "mustard-oil", match: ["mustard oil", "mustard"] },
-  "Sunflower oil": { key: "sunflower-oil", match: ["sunflower"] },
-  Ghee: { key: "ghee", match: ["ghee"] },
 
   // Perishables — these move the most, so the nudge matters most here.
   Onion: { key: "onion", match: ["onion"] },
@@ -63,8 +61,14 @@ export const COMMODITY_BY_ITEM: Record<string, CommodityMap> = {
   // Common spices that do trade in mandis.
   "Turmeric powder": { key: "turmeric", match: ["turmeric"] },
   "Red chilli powder": { key: "chilli", match: ["chilli", "chillies", "chilly"] },
-  "Cumin seeds": { key: "cumin", match: ["cummin", "cumin", "jeera"] },
+  Jeera: { key: "cumin", match: ["cummin", "cumin", "jeera"] },
   "Coriander powder": { key: "coriander", match: ["coriander", "dhaniya"] },
+};
+
+/** Names used by the first built-in list, still on phones that have not reset it. */
+const OLD_NAMES: Record<string, string> = {
+  "Gram flour": "Besan", "Cumin seeds": "Jeera", "Urad dal": "Urad split",
+  "Basmati rice": "Basmati", "Sona Masoori rice": "Sona Masoori regular",
 };
 
 /** Normalise a commodity string for substring matching. */
@@ -100,7 +104,7 @@ export function keyForCommodity(commodity: string): string | null {
 
 /** The commodity mapping for an item name, or null if it isn't tracked. */
 export function commodityForItem(itemName: string): CommodityMap | null {
-  return COMMODITY_BY_ITEM[itemName] ?? null;
+  return COMMODITY_BY_ITEM[OLD_NAMES[itemName] ?? itemName] ?? null;
 }
 
 /**

@@ -45,3 +45,19 @@ export function responseFor(
 ): ResponseLocale {
   return RESPONSES[baseLang(detectedLanguage)] ?? fallback;
 }
+
+/**
+ * The language to answer in. On "auto" that is the language of the question, if we
+ * can answer in it. Recognition often labels short Kannada or Hindi names as
+ * English ("Togari bele"), so anything else falls back to the language picked in
+ * the walk-through.
+ */
+export function replyLanguageFor(
+  setting: string | null | undefined,
+  detected: string | null | undefined,
+  picked: string | null | undefined,
+): string {
+  if (setting && setting !== "auto") return setting;
+  const heard = baseLang(detected);
+  return heard !== "en" && RESPONSES[heard] ? heard : picked || "en";
+}

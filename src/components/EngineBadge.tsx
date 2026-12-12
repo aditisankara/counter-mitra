@@ -1,48 +1,20 @@
-import { useEffect, useState } from "react";
-import { getSettings } from "../db/db";
-import { makeAdapter } from "../recognition";
+export type EngineKind = "api" | "device" | "off";
 
-const STT_LABEL: Record<string, string> = {
-  sarvam: "Sarvam",
-  "web-speech": "Web Speech",
-  "wispr-rest": "Wispr",
-  mock: "Mock",
-};
+const LABEL: Record<EngineKind, string> = { api: "API", device: "Device", off: "Off" };
 
 /**
- * One quiet line (in the counter's More sheet) showing which engines are actually in play. STT reflects the
- * resolved adapter (configured, or the Web Speech fallback). TTS shows "Sarvam"
- * when Sarvam TTS is configured (real regional voice), else the device voice.
+ * Shows, at a glance, what is doing the work: the cloud API (Sarvam) or the
+ * device itself, for speech to text (STT) and for the spoken reply (TTS).
  */
-export default function EngineBadge() {
-  const [stt, setStt] = useState<string | null>(null);
-  const [tts, setTts] = useState<"Sarvam" | "Device" | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const s = await getSettings();
-      const primary = makeAdapter(s.recognitionAdapter);
-      const id = (await primary.isAvailable()) ? primary.id : "web-speech";
-      if (!cancelled) setStt(id);
-      try {
-        const res = await fetch("/api/health");
-        const data = res.ok
-          ? ((await res.json()) as { engines?: { tts?: { configured?: boolean } } })
-          : null;
-        if (!cancelled) setTts(data?.engines?.tts?.configured ? "Sarvam" : "Device");
-      } catch {
-        if (!cancelled) setTts("Device");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+export default function EngineBadge({ stt, tts }: { stt: EngineKind | null; tts: EngineKind | null }) {
   return (
-    <p className="engine-line">
-      Voice: {stt ? STT_LABEL[stt] ?? stt : "…"} · Reply: {tts ?? "…"}
+    <p className="engine-badge">
+      {([["STT", stt], ["TTS", tts]] as const).map(([name, kind]) => (
+        <span key={name}>
+          <i className={kind === "api" ? "api" : ""} />
+          {name} <b>{kind ? LABEL[kind] : "…"}</b>
+        </span>
+      ))}
     </p>
   );
 }

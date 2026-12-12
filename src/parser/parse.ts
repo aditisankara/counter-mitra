@@ -6,6 +6,7 @@ import {
   toBaseQuantity,
 } from "./numbers";
 import { type Candidate, type IndexedItem, matchItem } from "./match";
+import { foldSpelling } from "./fuzzy";
 import { buildLexicon, type Lexicon } from "./lexicon";
 import { roundRupees } from "./pricing";
 
@@ -41,13 +42,44 @@ export interface ParseContext {
   threshold: number;
 }
 
-// VERIFY: common Hindi+English filler/query words stripped before item matching.
-const STOPWORDS = new Set([
-  "the", "a", "an", "of", "for", "please", "give", "me", "how", "much", "is",
-  "are", "what", "price", "rate", "cost", "per", "and", "now", "set", "to", "be",
-  "ka", "ki", "ke", "kitna", "kitne", "kitni", "kya", "hai", "hain", "bhav",
-  "daam", "dam", "de", "dena", "chahiye", "bhaiya", "bhai", "na", "zara", "thoda",
-]);
+/** Words that make it a question, so it can never be a price change. */
+const QUESTION_WORDS = [
+  "how", "much", "what", "whats", "kitna", "kitne", "kitni", "kya", "कितना", "कितने", "कितनी", "क्या",
+  "ಎಷ್ಟು", "ಎಷ್ಟಾಗುತ್ತೆ", "ಎಷ್ಟಾಗುತ್ತದೆ", "ಏನು", "eshtu", "yeshtu", "estu", "enu", "yenu",
+];
+
+/** Words for "price". On their own they ask; with a new price they change it. */
+const PRICE_WORDS = [
+  "price", "rate", "cost", "bhav", "daam", "dam", "keemat", "kimat", "भाव", "दाम", "रेट", "कीमत",
+  "ಬೆಲೆ", "ರೇಟ್", "ರೇಟು", "ದರ", "dara",
+];
+
+// No "tell": it sounds the same as "tel" (oil).
+// VERIFY: filler words stripped before item matching, in English, Hindi, Kannada.
+const FILLER_WORDS = [
+  "the", "a", "an", "of", "for", "please", "give", "me", "is", "are", "per", "and", "now", "set", "to", "be",
+  "i", "want", "need", "does", "today", "s",
+  "ka", "ki", "ke", "hai", "hain", "de", "dena", "dijiye", "chahiye", "bhaiya", "bhai", "na", "zara", "thoda",
+  "mujhe", "batao", "bataiye", "bata", "hoga", "lagega", "aaj",
+  "का", "की", "के", "है", "हैं", "दे", "देना", "दीजिए", "दीजिये", "चाहिए", "चाहिये", "भैया", "भाई", "ज़रा", "जरा", "थोड़ा",
+  "मुझे", "हमें", "बताओ", "बताइए", "बताइये", "बता", "होगा", "लगेगा", "आज",
+  "ಕೊಡಿ", "ಕೊಡು", "ಬೇಕು", "ಹೇಳಿ", "ಹೇಳು", "ನನಗೆ", "ಆಗುತ್ತೆ", "ಇದೆ", "ಇವತ್ತು", "ಸ್ವಲ್ಪ", "ಅಣ್ಣ",
+  "kodi", "kodu", "beku", "heli", "helu", "nanage",
+];
+
+/** Compare function words by sound, in any script: "कितने" = "kitne" = "kitane". */
+const sound = (word: string) => foldSpelling(normalize(word, SOUND_PACK)).replace(/a+/g, "a");
+const SOUND_PACK = { digitMap: {} } as LangPack;
+const soundSet = (words: string[]) => new Set(words.map(sound));
+const QUESTIONS = soundSet(QUESTION_WORDS);
+const PRICES = soundSet(PRICE_WORDS);
+const STOPWORDS = new Set([...QUESTIONS, ...PRICES, ...soundSet(FILLER_WORDS)]);
+
+/** "de do", "bata do" = "please give/tell": that "do" is not the number two. */
+const POLITE_DO_AFTER = soundSet(["de", "दे", "bata", "बता", "kar", "कर", "dila", "दिला", "dikha", "दिखा"]);
+
+/** English-trained recognition hears the Kannada "bele" (dal) as one of these. */
+const HEARD_BELE = new Set(["bale", "bille", "belay", "bhele", "ballet", "bailey", "belly"]);
 
 const CURRENCY = new Set([
   "rupees", "rupee", "rupaye", "rupaiya", "rupya", "rupay", "rs", "inr",
@@ -70,10 +102,34 @@ function cueTokens(words: string[], pack: LangPack, lex: Lexicon): Set<string> {
   return set;
 }
 
+/**
+ * Some names contain a word that is also a unit or fraction: "green GRAM",
+ * "hesaru KAALU" (kaalu = quarter). Join such a pair into one word so the number
+ * reader leaves it alone. A pair that starts with a number ("500 gram") never is.
+ */
+function joinNameUnits(tokens: string[], index: IndexedItem[], lex: Lexicon): string[] {
+  const special = (t: string) => t in lex.unitWords || t in lex.fractionWords;
+  const number = (t: string | undefined) => t !== undefined && (/^\d/.test(t) || t in lex.numberWords || t in lex.fractionWords);
+  if (!tokens.some(special)) return tokens;
+  const isName = (a: string, b: string) => {
+    const pair = `${foldSpelling(a)} ${foldSpelling(b)}`;
+    return index.some((it) => it.terms.some((t) => t.split(" ").map(foldSpelling).join(" ") === pair));
+  };
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const [a, b] = [tokens[i], tokens[i + 1]];
+    const joins = b !== undefined && (special(b) ? !number(a) && !special(a) : special(a) && !number(tokens[i - 1]));
+    if (joins && isName(a, b)) { out.push(a + b); i++; } else out.push(a);
+  }
+  return out;
+}
+
 export function parse(raw: string, ctx: ParseContext): ParseResult {
   const { pack, index, threshold } = ctx;
   const normalized = normalize(raw, pack);
-  const tokens = tokenize(normalized);
+  const tokens = tokenize(normalized).filter(
+    (t, i, all) => !(sound(t) === "do" && i > 0 && POLITE_DO_AFTER.has(sound(all[i - 1]))),
+  );
 
   const empty: ParseResult = {
     kind: "unknown", raw, normalized, itemText: null, candidates: [],
@@ -102,27 +158,38 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
   }
 
   // Pull numbers, fraction, unit; the rest is candidate item text.
-  const { numbers, fraction, unit, remainder } = extractNumeric(tokens, lex);
+  const { numbers, fraction, unit, remainder } = extractNumeric(joinNameUnits(tokens, index, lex), lex);
 
   // Is this a price UPDATE? (update cue phrase, or a price with a currency word)
   const normPad = padded(normalized);
-  const hasUpdateCue = pack.updateKeywords.some((k) =>
-    normPad.includes(padded(normalize(k, pack))),
-  );
+  const cues = pack.updateKeywords
+    .map((k) => normalize(k, pack))
+    .filter((k) => normPad.includes(padded(k)));
   const hasCurrency = remainder.some((t) => CURRENCY.has(t));
-  const isUpdateShape = hasUpdateCue || (hasCurrency && numbers.length > 0);
+  // "2 kilo aloo ka rate": the only number is a quantity, so this asks the price.
+  const onlyPriceWords = cues.every((k) => tokenize(k).some((t) => PRICES.has(sound(t))));
+  const onlyQuantity = numbers.length === 1 && onlyPriceWords && !hasCurrency &&
+    tokens.some((t, i) => i > 0 && t in lex.unitWords && (/^\d/.test(tokens[i - 1]) || tokens[i - 1] in lex.numberWords));
+  const isQuestion = tokens.some((t) => QUESTIONS.has(sound(t)));
+  const isUpdateShape = !isQuestion && !onlyQuantity && numbers.length > 0 && (cues.length > 0 || hasCurrency);
 
   // Clean remainder into item text: drop stopwords, currency, and update-cue words.
   const updateCueTokens = cueTokens(pack.updateKeywords, pack, lex);
-  const itemTokens = remainder.filter(
-    (t) =>
-      !STOPWORDS.has(t) && !CURRENCY.has(t) && !updateCueTokens.has(t),
-  );
-  const itemText = itemTokens.join(" ") || null;
+  const itemTokens = remainder
+    .filter((t) => !STOPWORDS.has(sound(t)) && !CURRENCY.has(t) && !updateCueTokens.has(t))
+    .map((t, i) => (i > 0 && HEARD_BELE.has(t) ? "bele" : t));
+  let itemText = itemTokens.join(" ") || null;
 
-  const match = itemText
+  let match = itemText
     ? matchItem(itemText, index, threshold)
     : { candidates: [], best: null, multiple: false, certain: false };
+
+  // In Latin letters "bele" is both dal and price: "sakkare bele" = sugar price.
+  if (!match.certain && itemTokens.length > 1 && itemTokens[itemTokens.length - 1] === "bele") {
+    const withoutBele = itemTokens.slice(0, -1).join(" ");
+    const retry = matchItem(withoutBele, index, threshold);
+    if (retry.certain) { match = retry; itemText = withoutBele; }
+  }
 
   const baseUnit = (match.best ?? match.candidates[0])?.baseUnit;
   const quantity = combineQuantity(numbers, fraction);

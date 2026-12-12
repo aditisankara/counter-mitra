@@ -1,10 +1,9 @@
 import { useLayoutEffect, useState } from "react";
-import { captionFor } from "./captions";
-import type { TourIcon } from "./steps";
+import { captionFor, TOUR_LANGS, TOUR_UI } from "./captions";
 import type { TourApi } from "./useTour";
 
 // A dim backdrop + a spotlight cut-out over the current target, plus a caption
-// card (icon + one line + progress dots + Next/Skip). The overlay never traps
+// card (progress dots + language + one line + Next/Skip). The overlay never traps
 // the user: the root is pointer-events:none, so only the caption's own buttons
 // are clickable and the real UI underneath (e.g. the hold button on the live
 // step) keeps working. Captions are spoken by useTour; the text here is the
@@ -14,34 +13,6 @@ const PAD = 10; // spotlight padding around the target, px
 const SCRIM = "rgba(35, 20, 15, 0.78)";
 
 type Rect = { top: number; left: number; width: number; height: number; round: boolean };
-
-function Icon({ name }: { name: TourIcon }) {
-  const common = {
-    width: 24,
-    height: 24,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 2,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-  switch (name) {
-    case "mic":
-      return (<svg {...common}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v4" /></svg>);
-    case "hand":
-      return (<svg {...common}><path d="M8 11V5a2 2 0 0 1 4 0v6" /><path d="M12 11V4a2 2 0 0 1 4 0v7" /><path d="M16 11V6a2 2 0 0 1 4 0v9a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.6L4 15a2 2 0 0 1 3.3-2.2L8 13" /></svg>);
-    case "rupee":
-      return (<svg {...common}><path d="M7 5h10M7 9h10M15 5c0 4-3 6-7 6l6 8" /></svg>);
-    case "grid":
-      return (<svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>);
-    case "lock":
-      return (<svg {...common}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>);
-    case "check":
-      return (<svg {...common}><path d="M20 6 9 17l-5-5" /></svg>);
-  }
-}
 
 export default function Tour({ api }: { api: TourApi }) {
   const { step, index, total, lang } = api;
@@ -77,15 +48,16 @@ export default function Tour({ api }: { api: TourApi }) {
   if (!step) return null;
 
   const cap = captionFor(lang, step.caption);
+  const ui = TOUR_UI[lang];
   const isLast = index + 1 >= total;
 
   // Place the caption clear of the spotlight: at the bottom unless the target is
-  // in the lower half of the screen (then at the top, below the app nav).
+  // in the lower half of the screen (then at the top, clear of it).
   const vh = typeof window === "undefined" ? 800 : window.innerHeight;
   const atTop = rect ? rect.top + rect.height / 2 > vh * 0.5 : false;
   const captionPos: React.CSSProperties = rect
     ? atTop
-      ? { top: 64, left: 16, right: 16 }
+      ? { top: "calc(12px + env(safe-area-inset-top))", left: 16, right: 16 }
       : { bottom: 24, left: 16, right: 16 }
     : { top: "50%", left: 16, right: 16, transform: "translateY(-50%)" };
 
@@ -119,6 +91,7 @@ export default function Tour({ api }: { api: TourApi }) {
 
       {/* Caption card */}
       <div
+        lang={lang}
         style={{
           position: "fixed",
           ...captionPos,
@@ -133,28 +106,32 @@ export default function Tour({ api }: { api: TourApi }) {
           color: "var(--ink)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-          <span
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: "var(--accent)",
-              color: "var(--accent-ink)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flex: "none",
-            }}
-          >
-            <Icon name={step.icon} />
-          </span>
-          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>
-            Step {index + 1} of {total}
-          </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+          <div className="tour-dots" aria-hidden="true">
+            {Array.from({ length: total }).map((_, i) => <span key={i} className={i === index ? "on" : ""} />)}
+          </div>
+          {!step.pickLanguage && (
+            <div className="tour-langs" role="group" aria-label="Language">
+              {TOUR_LANGS.map((l) => (
+                <button key={l} lang={l} aria-pressed={l === lang} onClick={() => api.setLanguage(l)}>{TOUR_UI[l].name}</button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.35 }}>{cap.line}</div>
+        <div style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.45 }}>
+          {step.pickLanguage
+            ? TOUR_LANGS.map((l) => <div key={l} lang={l}>{captionFor(l, step.caption).line}</div>)
+            : cap.line}
+        </div>
+
+        {step.pickLanguage && (
+          <div className="tour-pick">
+            {TOUR_LANGS.map((l) => (
+              <button key={l} lang={l} onClick={() => { api.setLanguage(l); api.next(); }}>{TOUR_UI[l].name}</button>
+            ))}
+          </div>
+        )}
 
         {cap.example && (
           <div
@@ -172,28 +149,6 @@ export default function Tour({ api }: { api: TourApi }) {
             “{cap.example}”
           </div>
         )}
-
-        {step.live && (
-          <div style={{ marginTop: 10, fontSize: 13, color: "var(--muted)" }}>
-            Listening for your price… this moves on by itself when it answers.
-          </div>
-        )}
-
-        {/* Progress dots */}
-        <div style={{ display: "flex", gap: 6, margin: "14px 0 4px" }} aria-hidden="true">
-          {Array.from({ length: total }).map((_, i) => (
-            <span
-              key={i}
-              style={{
-                width: i === index ? 22 : 7,
-                height: 7,
-                borderRadius: 999,
-                background: i === index ? "var(--accent)" : "var(--line)",
-                transition: "width .18s ease",
-              }}
-            />
-          ))}
-        </div>
 
         {/* Controls */}
         <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
@@ -213,25 +168,27 @@ export default function Tour({ api }: { api: TourApi }) {
                 cursor: "pointer",
               }}
             >
-              Skip
+              {ui.skip}
             </button>
           )}
-          <button
-            onClick={api.next}
-            style={{
-              flex: 1,
-              height: 52,
-              borderRadius: 14,
-              border: "none",
-              background: "var(--accent)",
-              color: "var(--accent-ink)",
-              fontSize: 18,
-              fontWeight: 800,
-              cursor: "pointer",
-            }}
-          >
-            {isLast ? "Start using it" : step.live ? "Skip this try" : "Next"}
-          </button>
+          {!step.pickLanguage && (
+            <button
+              onClick={api.next}
+              style={{
+                flex: 1,
+                height: 52,
+                borderRadius: 14,
+                border: "none",
+                background: "var(--accent)",
+                color: "var(--accent-ink)",
+                fontSize: 18,
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+            >
+              {isLast ? ui.start : ui.next}
+            </button>
+          )}
         </div>
       </div>
     </div>

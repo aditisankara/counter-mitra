@@ -13,6 +13,8 @@ export interface TourApi {
   total: number;
   step: TourStep | null;
   lang: TourLang;
+  /** Switch the walk-through's language and remember it. */
+  setLanguage: (lang: TourLang) => void;
   next: () => void;
   skip: () => void;
   /** Start from the beginning, ignoring the "seen" flag (the "Show me how" button). */
@@ -30,7 +32,7 @@ export interface UseTourOptions {
 
 /**
  * Drives a walk-through: tracks the current step, persists a per-tour "seen"
- * flag in Settings, speaks each caption in the owner's reply language (device
+ * flag in Settings, speaks each caption in the picked language (device
  * TTS; text is always on screen as the offline fallback), and auto-advances the
  * live step when the counter answers.
  */
@@ -52,7 +54,7 @@ export function useTour(opts: UseTourOptions): TourApi {
     (async () => {
       const s = await getSettings();
       if (!alive) return;
-      const l = tourLang(s.replyLanguage);
+      const l = tourLang(s.tourLanguage, s.replyLanguage);
       setLang(l);
       setSeen(Boolean(s[seenKey]));
       speakerRef.current = new Speaker({ locales: ttsLocalesFor(l) });
@@ -70,6 +72,11 @@ export function useTour(opts: UseTourOptions): TourApi {
     void db.settings.update("singleton", patch);
     setSeen(true);
   }, [seenKey]);
+
+  const setLanguage = useCallback((l: TourLang) => {
+    setLang(l);
+    void db.settings.update("singleton", { tourLanguage: l });
+  }, []);
 
   const begin = useCallback(() => {
     if (!steps.length) return;
@@ -110,18 +117,20 @@ export function useTour(opts: UseTourOptions): TourApi {
   useEffect(() => {
     if (!active) return;
     const step = steps[index];
-    if (!step) return;
+    if (!step || step.pickLanguage) return;
     const sp = speakerRef.current;
     if (!sp) return;
     const cap = captionFor(lang, step.caption);
     void sp.speak(cap.line, ttsLocalesFor(lang));
   }, [active, index, lang, steps]);
 
-  // Auto-advance the live step the moment the counter answers.
+  // Auto-advance the live step the moment the counter answers. Only a fresh
+  // answer counts: on a replay the previous one may still be on the display.
+  const lastPhase = useRef(phase);
   useEffect(() => {
-    if (!active) return;
-    const step = steps[index];
-    if (step?.advanceOnAnswered && phase === "answered") next();
+    const fresh = phase !== lastPhase.current;
+    lastPhase.current = phase;
+    if (active && fresh && phase === "answered" && steps[index]?.advanceOnAnswered) next();
   }, [active, index, steps, phase, next]);
 
   return {
@@ -130,6 +139,7 @@ export function useTour(opts: UseTourOptions): TourApi {
     total,
     step: active ? (steps[index] ?? null) : null,
     lang,
+    setLanguage,
     next,
     skip,
     replay,

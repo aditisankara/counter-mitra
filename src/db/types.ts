@@ -2,7 +2,7 @@
 // Prices are always stored per BASE unit and only ever come from `Item.pricePerUnit`.
 
 /** Canonical base units. An item's price is per ONE of these. */
-export type BaseUnit = "kg" | "g" | "litre" | "piece";
+export type BaseUnit = "kg" | "g" | "litre" | "piece" | "bunch";
 
 export interface Item {
   id?: number;
@@ -245,6 +245,8 @@ export interface Settings {
   mandiCompareDistricts?: string[];
   /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
   mandiLastFetchAt?: number;
+  /** Language picked in the walk-through. Unset = never picked. Does not change reply languages. */
+  tourLanguage?: "en" | "hi" | "kn";
   /** Counter walk-through: when the helper tour was last completed/skipped (epoch ms). Unset = never shown. */
   tourSeenAt?: number;
   /** Owner walk-through: when the owner tour was last completed/skipped (epoch ms). Unset = never shown. */

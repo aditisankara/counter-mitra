@@ -251,7 +251,7 @@ app.post("/api/sarvam", async (req, res) => {
         "Backend has no SARVAM_API_KEY. Copy .env.example to .env and add your key.",
     });
   }
-  const { audio, language, mode } = req.body || {};
+  const { audio, mime, language, mode } = req.body || {};
   if (!audio || typeof audio !== "string") {
     return res
       .status(400)
@@ -261,7 +261,8 @@ app.post("/api/sarvam", async (req, res) => {
   try {
     const wav = Buffer.from(audio, "base64");
     const form = new FormData();
-    form.append("file", new Blob([wav], { type: "audio/wav" }), "audio.wav");
+    const type = Object.hasOwn(AUDIO_EXT, mime ?? "") ? mime : "audio/wav";
+    form.append("file", new Blob([wav], { type }), `audio.${AUDIO_EXT[type]}`);
     form.append("model", SARVAM_MODEL);
     form.append("language_code", language || "unknown");
     if (mode) form.append("mode", mode);
@@ -304,6 +305,9 @@ app.post("/api/sarvam", async (req, res) => {
   }
 });
 
+// Recording formats browsers produce, and the file name each needs.
+const AUDIO_EXT = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav" };
+
 const TTS_LANGS = new Set([
   "bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
 ]);
@@ -331,6 +335,7 @@ app.post("/api/tts", async (req, res) => {
         model: process.env.SARVAM_TTS_MODEL || "bulbul:v3",
         speech_sample_rate: 22050,
         enable_preprocessing: true,
+        output_audio_codec: "mp3", // under half the WAV
       }),
     });
     if (!sarvam.ok) {
@@ -340,7 +345,8 @@ app.post("/api/tts", async (req, res) => {
     const data = await sarvam.json();
     const audio = Array.isArray(data.audios) ? data.audios.join("") : null;
     if (!audio) return res.status(502).json({ error: "no_audio", message: "No audio returned." });
-    return res.json({ audio, format: "wav", language: language_code });
+    // "UklGR" is base64 for "RIFF": say wav if the codec option was ignored.
+    return res.json({ audio, format: audio.startsWith("UklGR") ? "wav" : "mp3", language: language_code });
   } catch (err) {
     return res.status(502).json({ error: "proxy_error", message: String(err?.message ?? err) });
   }

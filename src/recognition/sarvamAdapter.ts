@@ -1,4 +1,5 @@
 import { PushToTalkRecorder } from "../audio/recorder";
+import { fetchEngines } from "../speech/engines";
 import { toBcp47 } from "./locale";
 import {
   RecognitionError,
@@ -28,22 +29,16 @@ export class SarvamAdapter implements RecognitionAdapter {
   ) {}
 
   async isAvailable(): Promise<boolean> {
-    try {
-      const res = await fetch(`${this.baseUrl}/api/health`);
-      if (!res.ok) return false;
-      const data = (await res.json()) as {
-        engines?: { sarvam?: { hasKey?: boolean } };
-      };
-      return Boolean(data.engines?.sarvam?.hasKey);
-    } catch {
-      return false;
-    }
+    return Boolean((await fetchEngines(this.baseUrl))?.sarvam?.hasKey);
   }
 
   create(): RecognitionController {
     return new SarvamController(this.baseUrl, this.sttMode);
   }
 }
+
+/** Cleared if the speech service refuses this browser's compressed format. */
+let smallWorks = true;
 
 class SarvamController implements RecognitionController {
   private recorder = new PushToTalkRecorder();
@@ -60,25 +55,37 @@ class SarvamController implements RecognitionController {
   }
 
   async stop(): Promise<RecognitionResult> {
-    const rec = await this.recorder.stop();
+    const rec = await this.recorder.stop({ compact: true });
     // Sarvam wants a BCP-47 code, or "unknown" to autodetect.
     const language = this.languages?.[0]
       ? toBcp47(this.languages[0])
       : "unknown";
 
     const started = performance.now();
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}/api/sarvam`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: rec.base64, language, mode: this.sttMode }),
-      });
-    } catch (err) {
-      throw new RecognitionError(
-        `Network error reaching the Sarvam proxy: ${String(err)}`,
-        "network",
-      );
+    const send = async (audio: string, mime: string): Promise<Response> => {
+      try {
+        return await fetch(`${this.baseUrl}/api/sarvam`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audio, mime, language, mode: this.sttMode }),
+        });
+      } catch (err) {
+        throw new RecognitionError(`Network error reaching the Sarvam proxy: ${String(err)}`, "network");
+      }
+    };
+    const plain = () => send(rec.base64, "audio/wav");
+
+    // Upload size decides how long this takes on a phone, so send the small copy.
+    // If this browser's format does not work, resend plain and stop trying it.
+    let res = rec.small && smallWorks ? await send(rec.small.base64, rec.small.mime) : await plain();
+    if (rec.small && smallWorks) {
+      const refused = res.status >= 400 && res.status < 500 && res.status !== 429;
+      // There was clearly sound, yet nothing was understood: rule out the format.
+      const deaf = res.ok && rec.peak > 0.1 && !((await res.clone().json()) as { text?: string }).text?.trim();
+      if (refused || deaf) {
+        res = await plain();
+        if (res.ok && ((await res.clone().json()) as { text?: string }).text?.trim()) smallWorks = false;
+      }
     }
     const elapsedMs = Math.round(performance.now() - started);
 

@@ -7,7 +7,7 @@
 // numberWords can stay sparse. Everything here is overridable per language.
 
 /** Units the parser recognises. Converted to an item's BaseUnit downstream. */
-export type CanonicalUnit = "kg" | "g" | "litre" | "ml" | "piece" | "dozen";
+export type CanonicalUnit = "kg" | "g" | "litre" | "ml" | "piece" | "dozen" | "bunch";
 
 export interface LangPhrases {
   /** {item} {price} -> e.g. "Sugar, 45 rupees". */

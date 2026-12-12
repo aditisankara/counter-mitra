@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { EngineKind } from "../components/EngineBadge";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
-import { baseLang, getPack, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
+import { baseLang, getPack, replyLanguageFor, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
 import {
   buildMatchIndex,
   parse,
@@ -16,6 +17,7 @@ import {
 } from "../recognition";
 import { Speaker, warmUpVoices } from "../speech/speak";
 import { Narrator } from "../speech/narrator";
+import { rememberedEngines } from "../speech/engines";
 import {
   isRetry,
   resolveForItem,
@@ -43,7 +45,9 @@ export interface CounterApi {
   candidates: Item[];
   items: Item[];
   online: boolean;
-  engineLabel: string;
+  /** What is doing the listening and the talking: the cloud API or the device. */
+  stt: EngineKind | null;
+  tts: EngineKind | null;
   errorText: string | null;
   /** The items on offer only sound like what was said (hide prices, offer "none"). */
   unsure: boolean;
@@ -67,7 +71,8 @@ export function useCounter(): CounterApi {
   const [online, setOnline] = useState(
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
-  const [engineLabel, setEngineLabel] = useState("");
+  const [stt, setStt] = useState<EngineKind | null>(null);
+  const [tts, setTts] = useState<EngineKind | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [unsure, setUnsure] = useState(false);
 
@@ -75,6 +80,7 @@ export function useCounter(): CounterApi {
   const ctxRef = useRef<ParseContext | null>(null);
   const speakerRef = useRef<Narrator | null>(null);
   const replyLangRef = useRef<string>("auto");
+  const pickedLangRef = useRef<string | null>(null);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
   const controllerRef = useRef<RecognitionController | null>(null);
   const langsRef = useRef<string[] | undefined>(undefined);
@@ -105,18 +111,30 @@ export function useCounter(): CounterApi {
       };
       const narrator = new Narrator(new Speaker({ locales: pack.ttsLocales }));
       speakerRef.current = narrator;
+      narrator.onVoice = setTts;
       void narrator.init(); // detect Sarvam TTS; falls back to device meanwhile
       replyLangRef.current = settings.replyLanguage ?? "auto";
+      pickedLangRef.current = settings.tourLanguage ?? null;
       langsRef.current = pack.recognitionLanguages;
       warmUpVoices();
 
       // Pick the configured engine, falling back to browser Web Speech.
       const primary = makeAdapter(settings.recognitionAdapter);
-      const usable = (await primary.isAvailable())
-        ? primary
-        : makeAdapter("web-speech");
-      adapterRef.current = usable;
-      setEngineLabel(usable.label);
+      const use = (available: boolean) => {
+        const usable = available ? primary : makeAdapter("web-speech");
+        adapterRef.current = usable;
+        setStt(usable.mode === "audio" ? "api" : "device");
+      };
+      // Start with the engine that worked last time and confirm in the background;
+      // only a first visit has to wait for the backend.
+      const check = primary.isAvailable();
+      if (primary.id === "sarvam" && rememberedEngines()?.sarvam?.hasKey) {
+        // Offline the check fails too, so only switch when there is a connection.
+        use(true);
+        void check.then((ok) => { if (!ok && navigator.onLine) use(false); });
+      } else {
+        use(await check);
+      }
       setItems(allItems);
       llmAvailable().then((v) => (llmReadyRef.current = v));
       setReady(true);
@@ -212,6 +230,8 @@ export function useCounter(): CounterApi {
     setCandidates([]);
     setUnsure(false);
     suggestionRef.current = null;
+    // The walk-through can change this while the counter is open.
+    void getSettings().then((s) => { pickedLangRef.current = s.tourLanguage ?? null; });
     try {
       const controller = adapterRef.current.create();
       controllerRef.current = controller;
@@ -248,9 +268,7 @@ export function useCounter(): CounterApi {
       const pack = packRef.current!;
       const speaker = speakerRef.current!;
       // Answer in the owner's chosen reply language, or the detected one on "auto".
-      const rl = replyLangRef.current;
-      const langForReply =
-        !rl || rl === "auto" ? result.detectedLanguage : rl;
+      const langForReply = replyLanguageFor(replyLangRef.current, result.detectedLanguage, pickedLangRef.current);
       const resp = responseFor(langForReply, {
         phrases: pack.phrases, ttsLocales: pack.ttsLocales,
       });
@@ -355,12 +373,13 @@ export function useCounter(): CounterApi {
   const tap = useCallback(
     async (item: Item) => {
       const pack = packRef.current!;
-      const rl = replyLangRef.current;
-      const r = resolveTap(item, pack, !rl || rl === "auto" ? "en" : rl);
+      const lang = replyLanguageFor(replyLangRef.current, null, pickedLangRef.current);
+      const resp = responseFor(lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+      const r = resolveTap(item, { ...pack, phrases: resp.phrases }, lang);
       setAnswer(r);
       setCandidates([]);
       setPhase("answered");
-      void speakerRef.current?.speak(r.phrase);
+      void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
       await logLookup(null, r, 0, null);
     },
     [logLookup],
@@ -371,8 +390,7 @@ export function useCounter(): CounterApi {
     if (!s?.resolved) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const rl = replyLangRef.current;
-    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     setUnsure(false);
     setPhase("answered");
     void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
@@ -384,8 +402,7 @@ export function useCounter(): CounterApi {
     if (!s) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const rl = replyLangRef.current;
-    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     const unknown: Resolved = {
       outcome: "unknown", item: null, candidates: [], priceRupees: null,
       quantityInBase: null, quantityLabel: null, phrase: resp.phrases.unknown,
@@ -399,7 +416,7 @@ export function useCounter(): CounterApi {
   }, [logLookup]);
 
   return {
-    ready, phase, answer, candidates, items, online, engineLabel, errorText, unsure,
+    ready, phase, answer, candidates, items, online, stt, tts, errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }

@@ -88,16 +88,16 @@ export function combineQuantity(
 }
 
 const DIMENSION: Record<CanonicalUnit, "mass" | "volume" | "count"> = {
-  kg: "mass", g: "mass", litre: "volume", ml: "volume", piece: "count", dozen: "count",
+  kg: "mass", g: "mass", litre: "volume", ml: "volume", piece: "count", dozen: "count", bunch: "count",
 };
 const BASE_DIMENSION: Record<BaseUnit, "mass" | "volume" | "count"> = {
-  kg: "mass", g: "mass", litre: "volume", piece: "count",
+  kg: "mass", g: "mass", litre: "volume", piece: "count", bunch: "count",
 };
 const UNIT_IN_STANDARD: Record<CanonicalUnit, number> = {
-  kg: 1, g: 0.001, litre: 1, ml: 0.001, piece: 1, dozen: 12,
+  kg: 1, g: 0.001, litre: 1, ml: 0.001, piece: 1, dozen: 12, bunch: 1,
 };
 const BASE_IN_STANDARD: Record<BaseUnit, number> = {
-  kg: 1, g: 0.001, litre: 1, piece: 1,
+  kg: 1, g: 0.001, litre: 1, piece: 1, bunch: 1,
 };
 
 /** Conversion factor from `unit` to `baseUnit`, or null if dimensions differ. */
@@ -110,7 +110,8 @@ export function unitFactor(unit: CanonicalUnit, baseUnit: BaseUnit): number | nu
  * Quantity expressed in the item's base unit.
  *  - no quantity -> null (means "per-unit price")
  *  - no unit word -> treat the number as a count of base units
- *  - unit of a different dimension -> fall back to the raw number
+ *  - unit that cannot apply to the item ("half kilo" of a per-piece lemon) -> null,
+ *    so the caller states the per-unit price instead of multiplying nonsense
  */
 export function toBaseQuantity(
   quantity: number | null,
@@ -120,5 +121,5 @@ export function toBaseQuantity(
   if (quantity === null) return null;
   if (unit === null) return quantity;
   const f = unitFactor(unit, baseUnit);
-  return f === null ? quantity : quantity * f;
+  return f === null ? null : quantity * f;
 }

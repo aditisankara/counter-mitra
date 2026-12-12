@@ -26,6 +26,7 @@ const EN_NUMBER_WORDS: Record<string, number> = (() => {
 const HI_COMMON_NUMBERS: Record<string, number> = {
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
   chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, // VERIFY romanisations
+  एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, छः: 6, सात: 7, आठ: 8, नौ: 9, दस: 10,
   bees: 20, pachaas: 50, pachas: 50, sau: 100, // VERIFY
 };
 
@@ -53,6 +54,7 @@ export const defaultPack: LangPack = {
     "three quarters": 0.75,
     paav: 0.25, // common: 1/4 kg
     pav: 0.25,
+    "पाव": 0.25, "आधा": 0.5, "आधी": 0.5, "पौन": 0.75, "सवा": 1.25, "डेढ़": 1.5, "ढाई": 2.5,
     aadha: 0.5, // 1/2
     adha: 0.5,
     aadhaa: 0.5,
@@ -74,6 +76,7 @@ export const defaultPack: LangPack = {
     ml: "ml", milliliter: "ml", millilitre: "ml",
     piece: "piece", pieces: "piece", pcs: "piece", pc: "piece",
     nag: "piece", adad: "piece", // VERIFY: nag/adad regional for "piece"
+    bunch: "bunch", bunches: "bunch", gaddi: "bunch", "गड्डी": "bunch", guchha: "bunch", "गुच्छा": "bunch", // VERIFY
     dozen: "dozen", dozens: "dozen", darjan: "dozen", दर्जन: "dozen", // VERIFY: darjan/दर्जन
   },
 

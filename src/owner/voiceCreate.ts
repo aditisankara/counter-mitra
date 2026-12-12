@@ -59,6 +59,7 @@ export const COMMON_SPICES: SpiceTerms[] = [
 function baseUnitFor(unit: CanonicalUnit): BaseUnit {
   if (unit === "g") return "g";
   if (unit === "kg") return "kg";
+  if (unit === "bunch") return "bunch";
   if (unit === "piece" || unit === "dozen") return "piece";
   return "litre"; // litre / ml
 }

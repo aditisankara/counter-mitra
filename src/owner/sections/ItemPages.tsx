@@ -5,7 +5,7 @@ import type { BaseUnit, Item } from "../../db/types";
 import { addItem, deleteItem, editItem } from "../ownerData";
 import VoiceUpdate from "./VoiceUpdate";
 
-export const UNITS: BaseUnit[] = ["kg", "g", "litre", "piece"];
+export const UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
 const splitAliases = (text: string) => text.split(",").map((a) => a.trim()).filter(Boolean);
 const validPrice = (text: string) => text.trim() !== "" && Number.isFinite(Number(text)) && Number(text) >= 0;
 

@@ -1,4 +1,5 @@
 import type { Item } from "../db/types";
+import { fetchEngines } from "../speech/engines";
 
 export interface LlmSuggestion {
   itemId: number;
@@ -10,14 +11,7 @@ export const LLM_SUGGEST_MIN = 0.5;
 
 /** Is the LLM fallback configured on the backend? */
 export async function llmAvailable(baseUrl = ""): Promise<boolean> {
-  try {
-    const res = await fetch(`${baseUrl}/api/health`);
-    if (!res.ok) return false;
-    const data = (await res.json()) as { engines?: { llm?: { configured?: boolean } } };
-    return Boolean(data.engines?.llm?.configured);
-  } catch {
-    return false;
-  }
+  return Boolean((await fetchEngines(baseUrl))?.llm?.configured);
 }
 
 /**
