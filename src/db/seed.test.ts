@@ -116,6 +116,8 @@ describe("asking in a full sentence", () => {
     expect(ask("2 किलो आलू का रेट क्या है?").quantityInBase).toBe(2);
   });
   it.each([["पाव किलो जीरा", 0.25], ["डेढ़ किलो आटा", 1.5], ["ढाई किलो आलू", 2.5], ["तीन किलो प्याज़", 3], ["सवा किलो चीनी", 1.25],
+    ["ढाई सौ ग्राम जीरा", 0.25], ["पचास ग्राम जीरा", 0.05], ["two hundred and fifty gram jeera", 0.25],
+    ["ಇನ್ನೂರ ಐವತ್ತು ಗ್ರಾಂ ಜೀರಿಗೆ", 0.25], ["ಐನೂರು ಗ್ರಾಂ ಸಕ್ಕರೆ", 0.5],
     ["ಎರಡು ಕಿಲೋ ಸಕ್ಕರೆ", 2], ["ಕಾಲು ಕಿಲೋ ಜೀರಿಗೆ", 0.25], ["ಅರ್ಧ ಕಿಲೋ ಹೆಸರು ಕಾಳು", 0.5]])("%s is %s kg", (said, kg) => {
     const r = ask(said);
     expect([said, r.outcome, r.quantityInBase]).toEqual([said, "answered", kg]);
@@ -135,6 +137,7 @@ describe("things the shop does not list", () => {
     "soap", "sabun", "साबुन", "shampoo", "surf", "agarbatti", "maachis", "biscuit", "bread", "noodles", "ketchup", "pickle", "papad",
     "dalia", "bajra", "soya", "vermicelli", "hing", "kesar", "jaiphal", "javitri", "shahad", "honey", "soda", "vinegar",
     "gobhi", "गोभी", "bhindi", "भिंडी", "gajar", "palak", "baingan", "mooli", "carrot", "cabbage", "banana", "apple",
+    "ಸೋಪು", "खीरा", "कल आना",
     "pista", "akhrot", "walnut", "anjeer", "makhana", "munakka", "cloth", "gloves", "broom", "phenyl", "cheese", "curd",
   ])("%s never gets a price", (word) => {
     const r = ask(`2 kilo ${word}`);

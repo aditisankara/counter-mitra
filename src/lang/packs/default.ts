@@ -27,6 +27,7 @@ const HI_COMMON_NUMBERS: Record<string, number> = {
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
   chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, // VERIFY romanisations
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, छः: 6, सात: 7, आठ: 8, नौ: 9, दस: 10,
+  बीस: 20, पचास: 50, सौ: 100,
   bees: 20, pachaas: 50, pachas: 50, sau: 100, // VERIFY
 };
 

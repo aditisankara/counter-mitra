@@ -65,6 +65,11 @@ const FILLER_WORDS = [
   "मुझे", "हमें", "बताओ", "बताइए", "बताइये", "बता", "होगा", "लगेगा", "आज",
   "ಕೊಡಿ", "ಕೊಡು", "ಬೇಕು", "ಹೇಳಿ", "ಹೇಳು", "ನನಗೆ", "ಆಗುತ್ತೆ", "ಇದೆ", "ಇವತ್ತು", "ಸ್ವಲ್ಪ", "ಅಣ್ಣ",
   "kodi", "kodu", "beku", "heli", "helu", "nanage",
+  // Getting someone's attention first.
+  "hello", "hi", "excuse", "brother", "sister", "sir", "madam", "uncle", "aunty", "it",
+  "sahab", "didi", "suno", "suniye", "accha", "akka", "amma", "saar", "ree", "nange",
+  "हेलो", "साहब", "दीदी", "अंकल", "आंटी", "सर", "मैडम", "सुनो", "सुनिए", "अच्छा", "भइया",
+  "ಅಣ್ಣಾ", "ಅಕ್ಕ", "ಅಮ್ಮ", "ಅಂಕಲ್", "ಸರ್", "ಸಾರ್", "ಮೇಡಂ", "ರೀ", "ಹಲೋ", "ನಂಗೆ", "ರೂಪಾಯಿ",
 ];
 
 /** Compare function words by sound, in any script: "कितने" = "kitne" = "kitane". */

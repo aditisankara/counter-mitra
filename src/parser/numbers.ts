@@ -55,12 +55,21 @@ export function extractNumeric(tokens: string[], lex: Lexicon): NumericExtract {
     }
   };
 
-  for (const t of tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
     if (numberValue(t, lex) !== null) {
       run.push(t);
       continue;
     }
+    // "two hundred and fifty"
+    if (t === "and" && run.length && tokens[i + 1] && numberValue(tokens[i + 1], lex) !== null) continue;
     flush();
+    // "dhai sau gram" is 250 grams, not 2.5.
+    if (t in lex.fractionWords && tokens[i + 1] && numberValue(tokens[i + 1], lex) === 100) {
+      numbers.push(lex.fractionWords[t] * 100);
+      i++;
+      continue;
+    }
     if (fraction === null && t in lex.fractionWords) {
       fraction = lex.fractionWords[t];
     } else if (unit === null && t in lex.unitWords) {
