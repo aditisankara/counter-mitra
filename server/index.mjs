@@ -57,6 +57,10 @@ app.get("/api/health", (_req, res) => {
       sarvam: { hasKey: Boolean(SARVAM_KEY), model: SARVAM_MODEL },
       wispr: { hasKey: Boolean(WISPR_KEY) },
       llm: { configured: LLM_ON, model: LLM_ON ? LLM_MODEL : null },
+      // The general item resolver uses the configured LLM. Owner planning is
+      // deliberately disabled until a separate, explicit data-sharing consent
+      // path exists for transcripts/catalogue context.
+      ownerAssistant: { configured: false },
       tts: { configured: Boolean(SARVAM_KEY) },
       mandi: { configured: MANDI_ON },
     },

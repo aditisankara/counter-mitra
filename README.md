@@ -18,6 +18,10 @@ voice input is unavailable, but the tap grid and the rest of the local app still
 work. API keys stay in the backend proxy and are never sent to the browser. See
 [`.env.example`](.env.example) for the optional settings.
 
+WhatsApp delivery is not implemented yet; mandi price nudges currently appear
+only inside Owner mode. See the [Twilio WhatsApp status and test guide](docs/twilio-whatsapp-testing.md)
+for the credentials, Sandbox setup, test cases, and remaining implementation.
+
 **Voice price lookup for a kirana shop counter, in the shop's own language.**
 
 Kirana prices change with every restock and live in the owner's head. When the

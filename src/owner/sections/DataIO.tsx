@@ -62,10 +62,10 @@ export default function DataIO({ onChange }: { onChange: () => void }) {
       <section className="entry">
         <h2>Import list</h2>
         <label className="io-mode">
-          <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} /> Merge (update by name, keep others)
+          <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} /> Merge (update current prices, keep local history)
         </label>
         <label className="io-mode">
-          <input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} /> Replace (wipe and load)
+          <input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} /> Replace (restore list and price history)
         </label>
         <input
           ref={fileRef}

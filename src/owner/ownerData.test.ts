@@ -5,6 +5,7 @@ import {
   priceChangeEntry,
   serializeExport,
   validateItem,
+  validatePriceChange,
 } from "./ownerData";
 
 const sugar: Item = {
@@ -29,6 +30,10 @@ describe("serializeExport / parseImport", () => {
     );
     expect(() => parseImport(JSON.stringify({ app: "counter-mitra" }))).toThrow();
   });
+  it("rejects malformed imported price history instead of storing NaN", () => {
+    const bad = { ...serializeExport([sugar], [], 123), priceHistory: [{ itemId: 1, oldPrice: 45, newPrice: "oops", changedAt: 123, source: "import" }] };
+    expect(() => parseImport(JSON.stringify(bad))).toThrow(/new price/);
+  });
 });
 
 describe("validateItem", () => {
@@ -52,5 +57,8 @@ describe("priceChangeEntry", () => {
     expect(e).toEqual({
       itemId: 1, oldPrice: 45, newPrice: 48, changedAt: 999, source: "owner-voice",
     });
+  });
+  it("validates a restored history row", () => {
+    expect(validatePriceChange({ itemId: 1, oldPrice: 45, newPrice: 48, changedAt: 999, source: "owner-typed" }).newPrice).toBe(48);
   });
 });

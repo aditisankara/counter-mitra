@@ -11,4 +11,21 @@ describe("grounding", () => {
     expect(answer).toContain("ಅಂಗಡಿ ಪಟ್ಟಿ ಬೆಲೆ");
     expect(answer).toContain("₹800");
   });
+  it("uses the analytics contract and never prints NaN", () => {
+    const call: OwnerToolCall = { id: "2", name: "analyze_mandi_price_history", arguments: {} };
+    const answer = fallbackAnswer(call, {
+      ...result,
+      data: { item: "Onion", unit: "kg", periodDays: 30, stats: { first: 20, latest: 24, percentChange: 20, min: 18, max: 25, median: 22, observations: 12, quality: "moderate", direction: "up" } },
+    });
+    expect(answer).toContain("₹20");
+    expect(answer).toContain("₹24");
+    expect(answer).toContain("20%");
+    expect(answer).not.toContain("NaN");
+  });
+  it("fails honestly instead of formatting malformed history", () => {
+    const call: OwnerToolCall = { id: "3", name: "analyze_shop_price_history", arguments: {} };
+    const answer = fallbackAnswer(call, { ...result, data: { item: "Onion", unit: "kg", periodDays: 30, stats: { first: 20 } } });
+    expect(answer).toMatch(/incomplete|cannot calculate/i);
+    expect(answer).not.toContain("NaN");
+  });
 });

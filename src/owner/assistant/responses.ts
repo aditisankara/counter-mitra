@@ -1,8 +1,29 @@
 import type { OwnerLanguage } from "../../db/types";
 import type { OwnerToolCall, OwnerToolResult, PendingOwnerMutation } from "./types";
 
-const money = (value: unknown) => `₹${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const n = (value: unknown) => Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+function finite(value: unknown): number | null {
+  if (value == null || value === "" || typeof value === "boolean") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+// Never put NaN/Infinity in owner-facing text. A missing value is shown honestly
+// as unavailable; tool-specific guards below give a clearer fallback where the
+// number is essential to the answer.
+const money = (value: unknown) => {
+  const parsed = finite(value);
+  return parsed == null ? "price unavailable" : `₹${parsed.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+};
+const n = (value: unknown) => {
+  const parsed = finite(value);
+  return parsed == null ? "unavailable" : parsed.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+};
+
+function incompleteHistory(language: OwnerLanguage): string {
+  if (language === "hi") return "पुराने भाव के कुछ रिकॉर्ड अधूरे हैं, इसलिए मैं सुरक्षित रूप से रुझान नहीं बता सकता।";
+  if (language === "kn") return "ಹಳೆಯ ಬೆಲೆಯ ಕೆಲವು ದಾಖಲೆಗಳು ಅಪೂರ್ಣವಾಗಿವೆ, ಆದ್ದರಿಂದ ಸುರಕ್ಷಿತವಾಗಿ ಪ್ರವೃತ್ತಿಯನ್ನು ಹೇಳಲು ಸಾಧ್ಯವಿಲ್ಲ.";
+  return "Some historical price records are incomplete, so I cannot calculate a reliable trend yet.";
+}
 
 export function proposalText(p: PendingOwnerMutation, language: OwnerLanguage): string {
   const core = p.kind === "price-update" ? `${p.itemName}: ${money(p.oldPrice)} to ${money(p.newPrice)} per ${p.baseUnit}`
@@ -68,9 +89,13 @@ export function fallbackAnswer(call: OwnerToolCall, result: OwnerToolResult, lan
     case "analyze_shop_price_history":
     case "analyze_mandi_price_history": {
       const s = d.stats as Record<string, unknown>;
-      if (language === "hi") return `${d.periodDays} दिनों में ${d.item} का भाव ${money(s.first)} से ${money(s.last)} प्रति ${d.unit} हुआ—${n(s.changePct)}% बदलाव, ${s.observations} आँकड़ों के आधार पर।`;
-      if (language === "kn") return `${d.periodDays} ದಿನಗಳಲ್ಲಿ ${d.item} ಬೆಲೆ ಪ್ರತಿ ${d.unit}ಗೆ ${money(s.first)}ರಿಂದ ${money(s.last)}ಕ್ಕೆ ಬದಲಾಗಿದೆ—${n(s.changePct)}% ಬದಲಾವಣೆ, ${s.observations} ದಾಖಲೆಗಳ ಆಧಾರದಲ್ಲಿ.`;
-      return `${d.item} moved from ${money(s.first)} to ${money(s.last)} per ${d.unit} over ${d.periodDays} days (${n(s.changePct)}%), based on ${s.observations} observations.`;
+      const essential = [s.first, s.latest, s.percentChange, s.min, s.max, s.median, s.observations];
+      if (essential.some((value) => finite(value) == null)) return incompleteHistory(language);
+      const direction = s.direction === "up" ? "rose" : s.direction === "down" ? "fell" : "was broadly flat";
+      const quality = String(s.quality ?? "limited");
+      if (language === "hi") return `${d.periodDays} दिनों में ${d.item} का भाव ${money(s.first)} से ${money(s.latest)} प्रति ${d.unit} हुआ—${n(s.percentChange)}% बदलाव। मध्य भाव ${money(s.median)} और दायरा ${money(s.min)}–${money(s.max)} था। यह ${s.observations} तारीख वाले रिकॉर्ड पर आधारित ${quality === "strong" ? "मजबूत" : quality === "moderate" ? "मध्यम" : "सीमित"} संकेत है।`;
+      if (language === "kn") return `${d.periodDays} ದಿನಗಳಲ್ಲಿ ${d.item} ಬೆಲೆ ಪ್ರತಿ ${d.unit}ಗೆ ${money(s.first)}ರಿಂದ ${money(s.latest)}ಕ್ಕೆ ಬದಲಾಗಿದೆ—${n(s.percentChange)}% ಬದಲಾವಣೆ. ಮಧ್ಯಮ ಬೆಲೆ ${money(s.median)}, ವ್ಯಾಪ್ತಿ ${money(s.min)}–${money(s.max)}. ಇದು ${s.observations} ದಿನಾಂಕದ ದಾಖಲೆಗಳ ಆಧಾರದ ${quality === "strong" ? "ಬಲವಾದ" : quality === "moderate" ? "ಮಧ್ಯಮ" : "ಸೀಮಿತ"} ಸೂಚನೆ.`;
+      return `Over ${d.periodDays} days, ${d.item} ${direction} from ${money(s.first)} to ${money(s.latest)} per ${d.unit} (${n(s.percentChange)}%). The median was ${money(s.median)}, with a ${money(s.min)}–${money(s.max)} range. This is a ${quality} signal based on ${s.observations} dated observations.`;
     }
     case "get_latest_mandi_price":
       if (language === "hi") return `${d.item} का नवीनतम APMC थोक मॉडल भाव ${money(d.modalPerKg)} प्रति किलो है, तारीख ${result.sourceDate ?? "उपलब्ध नहीं"}।`;
