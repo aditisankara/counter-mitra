@@ -245,6 +245,8 @@ export interface Settings {
   mandiCompareDistricts?: string[];
   /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
   mandiLastFetchAt?: number;
+  /** Language picked in the walk-through. Unset = never picked. Does not change reply languages. */
+  tourLanguage?: "en" | "hi" | "kn";
   /** Counter walk-through: when the helper tour was last completed/skipped (epoch ms). Unset = never shown. */
   tourSeenAt?: number;
   /** Owner walk-through: when the owner tour was last completed/skipped (epoch ms). Unset = never shown. */

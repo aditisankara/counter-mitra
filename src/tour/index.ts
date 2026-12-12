@@ -1,10 +1,11 @@
 export { default as Tour } from "./Tour";
 export { useTour, type TourApi, type UseTourOptions } from "./useTour";
-export { counterTour, ownerTour, type TourStep, type TourIcon } from "./steps";
+export { counterTour, ownerTour, type TourStep } from "./steps";
 export {
   captionFor,
   ttsLocalesFor,
   tourLang,
+  TOUR_UI,
   TOUR_LANGS,
   type TourLang,
   type CaptionKey,

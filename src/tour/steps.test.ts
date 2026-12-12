@@ -8,7 +8,8 @@ describe("counter tour registry", () => {
     const live = counterTour.filter((s) => s.live);
     expect(live).toHaveLength(1);
     expect(live[0].advanceOnAnswered).toBe(true);
-    // The live step and the explain step both spotlight the hold button.
+    // The language is picked before anything is explained.
+    expect(counterTour[0].pickLanguage).toBe(true);
     expect(live[0].target).toBe("hold");
     // First and last steps are centred (whole-screen welcome / done).
     expect(counterTour[0].target).toBeNull();
@@ -44,12 +45,26 @@ describe("captions", () => {
     }
   });
 
-  it("maps reply-language settings to a tour language, auto -> en", () => {
-    expect(tourLang("hi")).toBe("hi");
-    expect(tourLang("kn")).toBe("kn");
-    expect(tourLang("en")).toBe("en");
-    expect(tourLang("auto")).toBe("en");
-    expect(tourLang(undefined)).toBe("en");
-    expect(tourLang(null)).toBe("en");
+  it("prefers the language picked in the tour over the reply language", () => {
+    expect(tourLang("kn", "hi")).toBe("kn");
+    expect(tourLang("en", "hi")).toBe("en");
+  });
+
+  it("every language has its own text, not a copy of the English", () => {
+    for (const step of [...counterTour, ...ownerTour]) {
+      const en = captionFor("en", step.caption).line;
+      expect(captionFor("hi", step.caption).line).toMatch(/[\u0900-\u097F]/);
+      expect(captionFor("kn", step.caption).line).toMatch(/[\u0C80-\u0CFF]/);
+      expect(en).toMatch(/^[\x20-\x7E]+$/);
+    }
+  });
+
+  it("falls back to the reply language, auto -> en", () => {
+    expect(tourLang(undefined, "hi")).toBe("hi");
+    expect(tourLang(undefined, "kn")).toBe("kn");
+    expect(tourLang(undefined, "en")).toBe("en");
+    expect(tourLang(undefined, "auto")).toBe("en");
+    expect(tourLang(undefined, undefined)).toBe("en");
+    expect(tourLang(undefined, null)).toBe("en");
   });
 });
