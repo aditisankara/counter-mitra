@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
-import { baseLang, getPack, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
+import { baseLang, getPack, replyLanguageFor, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
 import {
   buildMatchIndex,
   parse,
@@ -76,6 +76,7 @@ export function useCounter(): CounterApi {
   const ctxRef = useRef<ParseContext | null>(null);
   const speakerRef = useRef<Narrator | null>(null);
   const replyLangRef = useRef<string>("auto");
+  const pickedLangRef = useRef<string | null>(null);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
   const controllerRef = useRef<RecognitionController | null>(null);
   const langsRef = useRef<string[] | undefined>(undefined);
@@ -108,6 +109,7 @@ export function useCounter(): CounterApi {
       speakerRef.current = narrator;
       void narrator.init(); // detect Sarvam TTS; falls back to device meanwhile
       replyLangRef.current = settings.replyLanguage ?? "auto";
+      pickedLangRef.current = settings.tourLanguage ?? null;
       langsRef.current = pack.recognitionLanguages;
       warmUpVoices();
 
@@ -223,6 +225,8 @@ export function useCounter(): CounterApi {
     setCandidates([]);
     setUnsure(false);
     suggestionRef.current = null;
+    // The walk-through can change this while the counter is open.
+    void getSettings().then((s) => { pickedLangRef.current = s.tourLanguage ?? null; });
     try {
       const controller = adapterRef.current.create();
       controllerRef.current = controller;
@@ -259,9 +263,7 @@ export function useCounter(): CounterApi {
       const pack = packRef.current!;
       const speaker = speakerRef.current!;
       // Answer in the owner's chosen reply language, or the detected one on "auto".
-      const rl = replyLangRef.current;
-      const langForReply =
-        !rl || rl === "auto" ? result.detectedLanguage : rl;
+      const langForReply = replyLanguageFor(replyLangRef.current, result.detectedLanguage, pickedLangRef.current);
       const resp = responseFor(langForReply, {
         phrases: pack.phrases, ttsLocales: pack.ttsLocales,
       });
@@ -366,12 +368,13 @@ export function useCounter(): CounterApi {
   const tap = useCallback(
     async (item: Item) => {
       const pack = packRef.current!;
-      const rl = replyLangRef.current;
-      const r = resolveTap(item, pack, !rl || rl === "auto" ? "en" : rl);
+      const lang = replyLanguageFor(replyLangRef.current, null, pickedLangRef.current);
+      const resp = responseFor(lang, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+      const r = resolveTap(item, { ...pack, phrases: resp.phrases }, lang);
       setAnswer(r);
       setCandidates([]);
       setPhase("answered");
-      void speakerRef.current?.speak(r.phrase);
+      void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
       await logLookup(null, r, 0, null);
     },
     [logLookup],
@@ -382,8 +385,7 @@ export function useCounter(): CounterApi {
     if (!s?.resolved) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const rl = replyLangRef.current;
-    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     setUnsure(false);
     setPhase("answered");
     void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
@@ -395,8 +397,7 @@ export function useCounter(): CounterApi {
     if (!s) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
-    const rl = replyLangRef.current;
-    const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     const unknown: Resolved = {
       outcome: "unknown", item: null, candidates: [], priceRupees: null,
       quantityInBase: null, quantityLabel: null, phrase: resp.phrases.unknown,

@@ -2,17 +2,35 @@
 // proxy (/api/tts holds the key). Falls back to the device voice when it's off,
 // offline, or playback is blocked.
 
+import { arrayBufferToBase64, encodeWav } from "../audio/wav";
 import { fetchEngines } from "./engines";
 
-let current: HTMLAudioElement | null = null;
+// Phones (iPhones above all) only let a page make sound from a player the person
+// has touched into life, and a reply is ready a second after the finger lifts. So
+// one player is started silently on the first touch, then reused for every reply.
+let player: HTMLAudioElement | null = null;
 let latest = 0;
+
+const TOUCHES = ["pointerup", "touchend", "click"] as const;
+
+function unlock(): void {
+  player ??= new Audio();
+  if (!player.paused) return;
+  player.src = `data:audio/wav;base64,${arrayBufferToBase64(encodeWav(new Float32Array(800)))}`;
+  player.play().then(
+    () => TOUCHES.forEach((t) => document.removeEventListener(t, unlock, true)),
+    () => undefined, // not a touch the browser accepts: the next one tries again
+  );
+}
+
+/** Call once, early. */
+export function unlockVoiceOnTouch(): void {
+  TOUCHES.forEach((t) => document.addEventListener(t, unlock, true));
+}
 
 export function stopTts(): void {
   latest++;
-  if (current) {
-    current.pause();
-    current = null;
-  }
+  player?.pause();
 }
 
 /** Is Sarvam TTS configured on the backend? */
@@ -70,9 +88,9 @@ export async function speakSarvam(
     // Something newer was said, or it was cancelled, while this was loading.
     if (request !== latest) return true;
     stopTts();
-    const audio = new Audio(url);
-    current = audio;
-    await audio.play(); // rejects if autoplay is blocked
+    player ??= new Audio();
+    player.src = url;
+    await player.play(); // rejects if autoplay is blocked
     return true;
   } catch {
     return false;
