@@ -15,6 +15,8 @@ export interface Recording {
   durationMs: number;
   /** The same audio as Opus/AAC, about a tenth of the size, if the browser can. */
   small: { base64: string; mime: string } | null;
+  /** The plain 16 kHz mono sound, for understanding it on the phone. */
+  samples: Float32Array;
   /** Peak absolute amplitude 0..1 — used to detect silence. */
   peak: number;
 }
@@ -175,6 +177,7 @@ export class PushToTalkRecorder {
       base64: arrayBufferToBase64(wavBuffer),
       durationMs,
       small,
+      samples: resampled,
       peak: this.peak,
     };
   }

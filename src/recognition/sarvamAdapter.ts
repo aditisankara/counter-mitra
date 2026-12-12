@@ -1,4 +1,5 @@
-import { PushToTalkRecorder } from "../audio/recorder";
+import { PushToTalkRecorder, type Recording } from "../audio/recorder";
+import { earsReady } from "../offline/ears";
 import { fetchEngines } from "../speech/engines";
 import { toBcp47 } from "./locale";
 import {
@@ -26,6 +27,8 @@ export class SarvamAdapter implements RecognitionAdapter {
   constructor(
     private readonly baseUrl = "",
     private readonly sttMode: "transcribe" | "codemix" = "transcribe",
+    /** Understands the same recording on the phone if Sarvam cannot be reached. Null = not ready. */
+    private readonly backup?: (samples: Float32Array, peak: number) => Promise<RecognitionResult> | null,
   ) {}
 
   async isAvailable(): Promise<boolean> {
@@ -33,9 +36,13 @@ export class SarvamAdapter implements RecognitionAdapter {
   }
 
   create(): RecognitionController {
-    return new SarvamController(this.baseUrl, this.sttMode);
+    return new SarvamController(this.baseUrl, this.sttMode, this.backup);
   }
 }
+
+/** Sarvam usually takes about a second. */
+const HELP_AFTER_MS = 1400;
+const BACKUP_AFTER_MS = 5000;
 
 /** Cleared if the speech service refuses this browser's compressed format. */
 let smallWorks = true;
@@ -47,6 +54,7 @@ class SarvamController implements RecognitionController {
   constructor(
     private readonly baseUrl: string,
     private readonly sttMode: string,
+    private readonly backup?: (samples: Float32Array, peak: number) => Promise<RecognitionResult> | null,
   ) {}
 
   async start(opts: StartOptions = {}): Promise<void> {
@@ -56,6 +64,24 @@ class SarvamController implements RecognitionController {
 
   async stop(): Promise<RecognitionResult> {
     const rec = await this.recorder.stop({ compact: true });
+    const answer = this.ask(rec);
+    if (!this.backup || !earsReady()) return answer;
+
+    // On a slow line the phone works it out too. If it is sure, that is the answer;
+    // if not, Sarvam gets longer, and the phone's best try is kept for a failure.
+    const failed = answer.then(() => false, () => true);
+    const slow = await Promise.race([
+      failed,
+      new Promise<true>((r) => setTimeout(() => r(true), HELP_AFTER_MS)),
+    ]);
+    if (!slow) return answer;
+    const local = await this.backup(rec.samples, rec.peak)?.catch(() => null);
+    if (!local) return answer;
+    if (local.sure) return local;
+    return (await failed) ? local : answer;
+  }
+
+  private async ask(rec: Recording): Promise<RecognitionResult> {
     // Sarvam wants a BCP-47 code, or "unknown" to autodetect.
     const language = this.languages?.[0]
       ? toBcp47(this.languages[0])
@@ -68,6 +94,8 @@ class SarvamController implements RecognitionController {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ audio, mime, language, mode: this.sttMode }),
+          // With a backup ready there is no reason to wait long on a bad line.
+          signal: this.backup && earsReady() ? AbortSignal.timeout(BACKUP_AFTER_MS) : undefined,
         });
       } catch (err) {
         throw new RecognitionError(`Network error reaching the Sarvam proxy: ${String(err)}`, "network");

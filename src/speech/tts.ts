@@ -3,6 +3,7 @@
 // offline, or playback is blocked.
 
 import { arrayBufferToBase64, encodeWav } from "../audio/wav";
+import { recorded, type HowRecorded } from "../offline/voice";
 import { fetchEngines } from "./engines";
 
 // Phones (iPhones above all) only let a page make sound from a player the person
@@ -44,18 +45,34 @@ const CLIP_CACHE = "counter-mitra-voice-v1";
 const MAX_CLIPS = 300;
 const clips = new Map<string, string>();
 
-async function voiceClip(text: string, language: string, baseUrl: string): Promise<string | null> {
-  const key = `/voice/${language}/${encodeURIComponent(text)}`;
+const clipKey = (text: string, language: string) => `/voice/${language}/${encodeURIComponent(text)}`;
+const clipStore = async () => (typeof caches === "undefined" ? null : caches.open(CLIP_CACHE).catch(() => null));
+
+async function savedClip(text: string, language: string): Promise<string | null> {
+  const key = clipKey(text, language);
   const inMemory = clips.get(key);
   if (inMemory) return inMemory;
-  const store = typeof caches === "undefined" ? null : await caches.open(CLIP_CACHE).catch(() => null);
-  const saved = await (await store?.match(key))?.text();
-  if (saved) { clips.set(key, saved); return saved; }
+  const saved = await (await (await clipStore())?.match(key))?.text();
+  if (saved) clips.set(key, saved);
+  return saved ?? null;
+}
+
+/** Fetch Sarvam's version for next time, without making anyone wait now. */
+export function saveVoiceForLater(text: string, language: string, baseUrl = ""): void {
+  void voiceClip(text, language, baseUrl, 15_000).catch(() => undefined);
+}
+
+async function voiceClip(text: string, language: string, baseUrl: string, waitMs: number): Promise<string | null> {
+  const saved = await savedClip(text, language);
+  if (saved) return saved;
+  const key = clipKey(text, language);
+  const store = await clipStore();
 
   const res = await fetch(`${baseUrl}/api/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, language }),
+    signal: AbortSignal.timeout(waitMs),
   });
   if (!res.ok) return null;
   const data = (await res.json()) as { audio?: string; format?: string };
@@ -72,6 +89,47 @@ async function voiceClip(text: string, language: string, baseUrl: string): Promi
   return url;
 }
 
+let playing: string | null = null;
+
+async function play(url: string): Promise<void> {
+  stopTts();
+  if (playing?.startsWith("blob:")) URL.revokeObjectURL(playing);
+  playing = url;
+  player ??= new Audio();
+  player.src = url;
+  await player.play(); // rejects if autoplay is blocked
+}
+
+/** Speak `text` if Sarvam has said exactly this before. */
+export async function speakSaved(text: string, language: string): Promise<boolean> {
+  try {
+    const request = ++latest;
+    const url = await savedClip(text, language);
+    if (!url) return false;
+    if (request === latest) await play(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Speak `text` from the recordings that ship with the app: no internet, no key.
+ * Resolves false if they cannot say it.
+ */
+export async function speakRecorded(text: string, language: string, how: HowRecorded): Promise<boolean> {
+  try {
+    const request = ++latest;
+    const sound = await recorded(text, language, how);
+    if (!sound) return false;
+    if (request !== latest) return true;
+    await play(URL.createObjectURL(sound));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Speak `text` in `language` (BCP-47, e.g. "kn-IN") via Sarvam. Resolves true if
  * audio actually started playing, false if it failed (caller then uses device TTS).
@@ -80,17 +138,15 @@ export async function speakSarvam(
   text: string,
   language: string,
   baseUrl = "",
+  waitMs = 15_000,
 ): Promise<boolean> {
   try {
     const request = ++latest;
-    const url = await voiceClip(text, language, baseUrl);
+    const url = await voiceClip(text, language, baseUrl, waitMs);
     if (!url) return false;
     // Something newer was said, or it was cancelled, while this was loading.
     if (request !== latest) return true;
-    stopTts();
-    player ??= new Audio();
-    player.src = url;
-    await player.play(); // rejects if autoplay is blocked
+    await play(url);
     return true;
   } catch {
     return false;

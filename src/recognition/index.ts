@@ -3,6 +3,7 @@ import { SarvamAdapter } from "./sarvamAdapter";
 import { WebSpeechAdapter } from "./webSpeechAdapter";
 import { WisprRestAdapter } from "./wisprAdapter";
 import { MockAdapter } from "./mockAdapter";
+import { OnDeviceAdapter } from "./onDeviceAdapter";
 
 export type {
   RecognitionAdapter,
@@ -14,6 +15,7 @@ export { RecognitionError } from "./types";
 export { SarvamAdapter } from "./sarvamAdapter";
 export { WebSpeechAdapter } from "./webSpeechAdapter";
 export { WisprRestAdapter } from "./wisprAdapter";
+export { OnDeviceAdapter, hearOnDevice, type ItemOf } from "./onDeviceAdapter";
 export { MockAdapter } from "./mockAdapter";
 export { toBcp47 } from "./locale";
 
@@ -31,6 +33,8 @@ export function makeAdapter(id: string): RecognitionAdapter {
       return new SarvamAdapter();
     case "wispr-rest":
       return new WisprRestAdapter();
+    case "on-device":
+      return new OnDeviceAdapter();
     case "mock":
       return new MockAdapter();
     case "web-speech":

@@ -1,11 +1,12 @@
 import { Speaker } from "./speak";
-import { speakSarvam, stopTts, ttsAvailable } from "./tts";
+import { saveVoiceForLater, speakRecorded, speakSarvam, speakSaved, stopTts, ttsAvailable } from "./tts";
+
 import { rememberedEngines } from "./engines";
 
 /**
- * Speaks the reply with Sarvam's regional voice when available (so Kannada/Hindi
- * actually sound right on devices with no local voice), falling back to the
- * phone's own TTS. Drop-in for Speaker: same speak()/cancel() signature.
+ * Speaks the reply in a real regional voice: from the recordings that ship with
+ * the app, joined together if need be, else live from Sarvam. The phone's own
+ * voice comes last, since many phones have none for Kannada. Drop-in for Speaker: same speak()/cancel() signature.
  */
 export class Narrator {
   private sarvamOk = false;
@@ -25,18 +26,23 @@ export class Narrator {
   }
 
   async speak(text: string, locales?: string[]): Promise<void> {
-    const language = locales && locales.length ? locales[0] : undefined;
-    if (
-      this.sarvamOk &&
-      language &&
-      text.trim() &&
-      (typeof navigator === "undefined" || navigator.onLine)
-    ) {
-      const played = await speakSarvam(text, language, this.baseUrl);
-      if (played) {
-        this.onVoice?.("api");
+    const language = locales?.[0];
+    if (language && text.trim()) {
+      const said = async (voice: "api" | "device", how: Promise<boolean>) => {
+        if (!(await how)) return false;
+        this.onVoice?.(voice);
+        return true;
+      };
+      const online = this.sarvamOk && navigator.onLine;
+      // Whatever is on the phone starts at once; Sarvam is asked only for the rest.
+      if (await said("device", speakRecorded(text, language, "whole"))) return;
+      if (await said("device", speakSaved(text, language))) return;
+      if (await said("device", speakRecorded(text, language, "joined"))) {
+        if (online) saveVoiceForLater(text, language, this.baseUrl); // smoother next time
         return;
       }
+      if (online && await said("api", speakSarvam(text, language, this.baseUrl))) return;
+      if (await said("device", speakRecorded(text, language, "price"))) return;
     }
     this.onVoice?.("device");
     await this.speaker.speak(text, locales);

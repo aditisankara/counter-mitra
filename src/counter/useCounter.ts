@@ -1,3 +1,4 @@
+import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EngineKind } from "../components/EngineBadge";
 import { db, getSettings } from "../db/db";
@@ -11,13 +12,17 @@ import {
   type ParseResult,
 } from "../parser";
 import {
+  hearOnDevice,
   makeAdapter,
+  OnDeviceAdapter,
+  SarvamAdapter,
   type RecognitionAdapter,
   type RecognitionController,
 } from "../recognition";
 import { Speaker, warmUpVoices } from "../speech/speak";
 import { Narrator } from "../speech/narrator";
 import { rememberedEngines } from "../speech/engines";
+import { earsReady, prepareOffline, watchEars, type EarsState } from "../offline/ears";
 import {
   isRetry,
   resolveForItem,
@@ -45,6 +50,10 @@ export interface CounterApi {
   candidates: Item[];
   items: Item[];
   online: boolean;
+  /** Voice works right now: there is a connection, or the phone can do it alone. */
+  canAsk: boolean;
+  /** Offline voice is being loaded and will work shortly. */
+  gettingReady: boolean;
   /** What is doing the listening and the talking: the cloud API or the device. */
   stt: EngineKind | null;
   tts: EngineKind | null;
@@ -71,7 +80,10 @@ export function useCounter(): CounterApi {
   const [online, setOnline] = useState(
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
-  const [stt, setStt] = useState<EngineKind | null>(null);
+  const [cloud, setCloud] = useState<EngineKind | null>(null);
+  /** The last question went to the phone although the API was expected to answer. */
+  const [fellBack, setFellBack] = useState(false);
+  const [ears, setEars] = useState<EarsState>("off");
   const [tts, setTts] = useState<EngineKind | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [unsure, setUnsure] = useState(false);
@@ -83,6 +95,8 @@ export function useCounter(): CounterApi {
   const pickedLangRef = useRef<string | null>(null);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
   const controllerRef = useRef<RecognitionController | null>(null);
+  const onDeviceRef = useRef<RecognitionAdapter | null>(null);
+  const engineRef = useRef("unknown");
   const langsRef = useRef<string[] | undefined>(undefined);
   const lastParseRef = useRef<ParseResult | null>(null);
   const lastResponseRef = useRef<ResponseLocale | null>(null);
@@ -94,6 +108,8 @@ export function useCounter(): CounterApi {
 
   // Load data + build the engine once.
   useEffect(() => {
+    let watching: { unsubscribe: () => void } | null = null;
+    const unwatchEars = watchEars(setEars);
     (async () => {
       const [allItems, settings] = await Promise.all([
         db.items.toArray(),
@@ -119,11 +135,19 @@ export function useCounter(): CounterApi {
       warmUpVoices();
 
       // Pick the configured engine, falling back to browser Web Speech.
-      const primary = makeAdapter(settings.recognitionAdapter);
+      const itemOf = (text: string): string | null => {
+        const r = resolveLookup(parse(text, ctxRef.current!), allItems, pack);
+        return r.outcome === "answered" ? String(r.item!.id)
+          : r.outcome === "multiple" ? r.candidates.map((c) => c.id).join() : null;
+      };
+      onDeviceRef.current = new OnDeviceAdapter(itemOf);
+      const primary = settings.recognitionAdapter === "sarvam"
+        ? new SarvamAdapter("", "transcribe", (samples, peak) => (earsReady() ? hearOnDevice(samples, peak, itemOf) : null))
+        : makeAdapter(settings.recognitionAdapter);
       const use = (available: boolean) => {
         const usable = available ? primary : makeAdapter("web-speech");
         adapterRef.current = usable;
-        setStt(usable.mode === "audio" ? "api" : "device");
+        setCloud(usable.mode === "audio" && usable.id !== "on-device" ? "api" : "device");
       };
       // Start with the engine that worked last time and confirm in the background;
       // only a first visit has to wait for the backend.
@@ -136,6 +160,15 @@ export function useCounter(): CounterApi {
         use(await check);
       }
       setItems(allItems);
+      // Once the counter is usable, get this phone ready to work with no internet,
+      // in the language it is used in. Wait for the choice on a first visit.
+      window.setTimeout(() => {
+        watching = liveQuery(() => getSettings()).subscribe((s) => {
+          const fixed = s.replyLanguage && s.replyLanguage !== "auto" ? s.replyLanguage : null;
+          const lang = fixed ?? s.tourLanguage ?? (s.tourSeenAt ? "en" : null);
+          if (lang) void prepareOffline(lang, allItems).catch(() => undefined);
+        });
+      }, 1500);
       llmAvailable().then((v) => (llmReadyRef.current = v));
       setReady(true);
     })();
@@ -145,6 +178,8 @@ export function useCounter(): CounterApi {
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     return () => {
+      unwatchEars();
+      watching?.unsubscribe();
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
     };
@@ -192,7 +227,7 @@ export function useCounter(): CounterApi {
         timeTakenMs,
         outcome: r.outcome,
         isRetry: retry,
-        adapter: adapterRef.current?.id ?? "unknown",
+        adapter: engineRef.current,
         detectedLanguage,
         llmAssisted,
       };
@@ -233,14 +268,19 @@ export function useCounter(): CounterApi {
     // The walk-through can change this while the counter is open.
     void getSettings().then((s) => { pickedLangRef.current = s.tourLanguage ?? null; });
     try {
-      const controller = adapterRef.current.create();
+      // The API when there is one; otherwise the phone does it alone, which is
+      // also better than the browser's own recognition.
+      const configured = adapterRef.current;
+      const useCloud = configured.mode === "audio" && navigator.onLine;
+      const adapter = !useCloud && earsReady() ? onDeviceRef.current! : configured;
+      engineRef.current = adapter.id;
+      const controller = adapter.create();
       controllerRef.current = controller;
       // Cloud STT (Sarvam) auto-detects the language — more robust than forcing
       // the active pack's language (Kannada spoken into a Hindi-forced session
       // used to mis-transcribe). Browser Web Speech can't auto-detect, so it
       // still gets the pack's language.
-      const langs =
-        adapterRef.current.mode === "audio" ? undefined : langsRef.current;
+      const langs = adapter.mode === "audio" ? undefined : langsRef.current;
       await controller.start({ languages: langs });
       // Released before the mic opened (a quick tap): don't get stuck listening.
       if (controllerRef.current !== controller) {
@@ -265,6 +305,8 @@ export function useCounter(): CounterApi {
     try {
       const result = await controller.stop();
       const took = Math.round(performance.now() - t0);
+      setFellBack(result.adapterId === "on-device" && engineRef.current !== "on-device");
+      engineRef.current = result.adapterId;
       const pack = packRef.current!;
       const speaker = speakerRef.current!;
       // Answer in the owner's chosen reply language, or the detected one on "auto".
@@ -288,7 +330,13 @@ export function useCounter(): CounterApi {
 
       const parsed = parse(result.transcript, ctxRef.current!);
       lastParseRef.current = parsed;
-      const r = resolveLookup(parsed, items, respPack, replyCode);
+      let r = resolveLookup(parsed, items, respPack, replyCode);
+      if (result.maybe) {
+        // Heard, but not surely: ask about these items instead of giving a price.
+        const maybe = result.maybe.map((t) => resolveLookup(parse(t, ctxRef.current!), items, respPack, replyCode));
+        const guesses = [...new Set(maybe.flatMap((m) => (m.item ? [m.item] : m.candidates)))].slice(0, 4);
+        if (guesses.length) r = { ...r, outcome: "unknown", item: null, candidates: [], priceRupees: null, phrase: resp.phrases.unknown, guesses };
+      }
 
       if (r.outcome === "answered") {
         setAnswer(r);
@@ -415,8 +463,10 @@ export function useCounter(): CounterApi {
     await logLookup(s.parsed, unknown, s.took, s.lang);
   }, [logLookup]);
 
+  const local = ears === "ready";
+  const stt: EngineKind | null = !online ? (local ? "device" : "off") : fellBack ? "device" : cloud;
   return {
-    ready, phase, answer, candidates, items, online, stt, tts, errorText, unsure,
+    ready, phase, answer, candidates, items, online, canAsk: online || local, gettingReady: ears === "getting", stt, tts, errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }
