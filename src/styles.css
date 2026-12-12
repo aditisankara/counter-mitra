@@ -75,6 +75,12 @@ button.danger, .text-btn { color: var(--accent); }
   display: flex; flex-direction: column;
   padding: calc(22px + env(safe-area-inset-top)) 28px calc(12px + env(safe-area-inset-bottom));
 }
+.counter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.engine-badge { display: flex; gap: 14px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.engine-badge span { display: inline-flex; align-items: center; gap: 5px; }
+.engine-badge b { font-weight: 650; color: var(--ink); }
+.engine-badge i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--muted); }
+.engine-badge i.api { background: var(--ok); border-color: var(--ok); }
 .display { min-height: 196px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 0; }
 .display .item-list { margin-top: 12px; }
 .d-hint { font-size: 21px; color: var(--muted); }
@@ -97,8 +103,7 @@ button.danger, .text-btn { color: var(--accent); }
   display: flex; align-items: center; width: 100%; min-height: 60px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
   background: none; font-size: 19px; font-weight: 400; color: var(--ink); text-decoration: none; text-align: left;
 }
-.engine-line { font-size: 15px; color: var(--muted); padding: 16px 0; }
-.sheet-close { width: 100%; }
+.sheet-close { width: 100%; margin-top: 16px; }
 
 /* ===== Inner pages ===== */
 .page { max-width: 520px; margin: 0 auto; padding: 0 24px calc(40px + env(safe-area-inset-bottom)); }

@@ -63,7 +63,11 @@ export default function CounterScreen() {
 
   return (
     <div className="counter">
-      <h1>Counter</h1>
+      <header className="counter-head">
+        <h1>Counter</h1>
+        {/* Both APIs need the network: offline, only the device can talk. */}
+        <EngineBadge stt={c.online ? c.stt : "off"} tts={c.online ? c.tts : "device"} />
+      </header>
 
       <div className={`display${choosing ? " tall" : ""}`} data-tour="price" aria-live="polite">
         <Display c={c} />
@@ -190,7 +194,6 @@ function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: 
         <button autoFocus onClick={onTour}>Show me how</button>
         <button onClick={onSetup}>Check mic and speaker</button>
         <a href="#lab">Lab</a>
-        <EngineBadge />
         <button className="sheet-close" onClick={onClose}>Close</button>
       </div>
     </div>

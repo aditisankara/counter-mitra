@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { EngineKind } from "../components/EngineBadge";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
 import { baseLang, getPack, replyLanguageFor, responseFor, universalPack, type LangPack, type ResponseLocale } from "../lang";
@@ -44,7 +45,9 @@ export interface CounterApi {
   candidates: Item[];
   items: Item[];
   online: boolean;
-  engineLabel: string;
+  /** What is doing the listening and the talking: the cloud API or the device. */
+  stt: EngineKind | null;
+  tts: EngineKind | null;
   errorText: string | null;
   /** The items on offer only sound like what was said (hide prices, offer "none"). */
   unsure: boolean;
@@ -68,7 +71,8 @@ export function useCounter(): CounterApi {
   const [online, setOnline] = useState(
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
-  const [engineLabel, setEngineLabel] = useState("");
+  const [stt, setStt] = useState<EngineKind | null>(null);
+  const [tts, setTts] = useState<EngineKind | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [unsure, setUnsure] = useState(false);
 
@@ -107,6 +111,7 @@ export function useCounter(): CounterApi {
       };
       const narrator = new Narrator(new Speaker({ locales: pack.ttsLocales }));
       speakerRef.current = narrator;
+      narrator.onVoice = setTts;
       void narrator.init(); // detect Sarvam TTS; falls back to device meanwhile
       replyLangRef.current = settings.replyLanguage ?? "auto";
       pickedLangRef.current = settings.tourLanguage ?? null;
@@ -118,7 +123,7 @@ export function useCounter(): CounterApi {
       const use = (available: boolean) => {
         const usable = available ? primary : makeAdapter("web-speech");
         adapterRef.current = usable;
-        setEngineLabel(usable.label);
+        setStt(usable.mode === "audio" ? "api" : "device");
       };
       // Start with the engine that worked last time and confirm in the background;
       // only a first visit has to wait for the backend.
@@ -411,7 +416,7 @@ export function useCounter(): CounterApi {
   }, [logLookup]);
 
   return {
-    ready, phase, answer, candidates, items, online, engineLabel, errorText, unsure,
+    ready, phase, answer, candidates, items, online, stt, tts, errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }
