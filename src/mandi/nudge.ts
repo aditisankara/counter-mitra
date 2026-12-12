@@ -38,6 +38,9 @@ export interface Nudge {
   pctUp: number;
   baselineDate: string | null;
   currentDate: string | null;
+  /** From the server's check only: the price with the same rise, and whose rate it is. */
+  suggested?: number;
+  market?: string;
 }
 
 /** Percentage change from baseline to current. Positive = risen. */

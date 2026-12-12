@@ -20,3 +20,6 @@ coverage
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Price alerts: holds phone numbers
+/data/

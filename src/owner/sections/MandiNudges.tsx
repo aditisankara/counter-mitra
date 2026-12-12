@@ -8,8 +8,14 @@ import {
   maybeRefreshMandi,
 } from "../../mandi/mandiData";
 import type { Nudge } from "../../mandi/nudge";
+import { shareLink } from "../../alerts/alerts";
 import { rupees } from "../../items/search";
 import MandiMarket from "./MandiMarket";
+
+const shortDate = (d: string) => {
+  const t = new Date(`${d}T00:00:00`);
+  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+};
 
 interface Config {
   state: string;
@@ -98,12 +104,14 @@ export default function MandiNudges({
           <section key={n.itemId} className="entry">
             <h2>{n.itemName}</h2>
             <p>
-              Mandi rate is up about {n.pctUp}% since you set {rupees(n.retailPrice)}
-              {n.baselineDate ? ` on ${n.baselineDate}` : ""}.
+              {n.market ? `${n.market} mandi` : "Mandi"} rate is up about {n.pctUp}%
+              {n.baselineDate ? ` since ${shortDate(n.baselineDate)}` : ""}. Your price is {rupees(n.retailPrice)}
+              {n.suggested ? `; with the same rise, about ${rupees(n.suggested)}` : ""}.
             </p>
             <div className="actions left">
               <button className="primary" onClick={() => onReviewPrice(n.itemId)}>Change price</button>
               <button onClick={() => void dismiss(n.itemId)}>Dismiss</button>
+              <a className="share" href={shareLink(n)} target="_blank" rel="noreferrer">Send on WhatsApp</a>
             </div>
           </section>
         ))

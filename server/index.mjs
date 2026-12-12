@@ -15,6 +15,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCatalogueRouter, provisionDemoShops } from "./catalogue.mjs";
 import { connectDatabase } from "./database.mjs";
+import { createAlerts } from "./alerts/core.mjs";
+import { fetchFeed } from "./alerts/feed.mjs";
+import { fileStore } from "./alerts/fileStore.mjs";
+import { whatsappFrom } from "./alerts/whatsapp.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -55,6 +59,16 @@ const MANDI_RESOURCE =
   process.env.DATA_GOV_RESOURCE_ID || "9ef84268-d588-465a-a308-a864a43d0070";
 const MANDI_BASE = process.env.DATA_GOV_BASE_URL || "https://api.data.gov.in/resource";
 const MANDI_ON = Boolean(MANDI_KEY);
+const MANDI = { key: MANDI_KEY, base: MANDI_BASE, resource: MANDI_RESOURCE };
+
+// Price alerts: phone notifications and WhatsApp when a mandi rate rises.
+const WHATSAPP = whatsappFrom(process.env);
+const alerts = createAlerts({
+  store: fileStore(process.env.ALERTS_FILE || resolve(__dirname, "..", "data", "alerts.json")),
+  fetchFeed: MANDI_ON ? (state) => fetchFeed(MANDI, state) : null,
+  whatsapp: WHATSAPP,
+  contact: process.env.ALERTS_CONTACT || "https://github.com/aditisankara/counter-mitra",
+});
 
 const app = express();
 app.use(cors());
@@ -78,6 +92,7 @@ app.get("/api/health", (_req, res) => {
       ownerAssistant: { configured: false },
       tts: { configured: Boolean(SARVAM_KEY) },
       mandi: { configured: MANDI_ON },
+      whatsapp: { configured: Boolean(WHATSAPP) },
     },
   });
 });
@@ -109,73 +124,24 @@ app.post("/api/mandi", async (req, res) => {
     return res.status(400).json({ error: "bad_request", message: "Need `state`." });
   }
 
-  const url = new URL(`${MANDI_BASE.replace(/\/$/, "")}/${MANDI_RESOURCE}`);
-  url.searchParams.set("api-key", MANDI_KEY);
-  url.searchParams.set("format", "json");
-  url.searchParams.set("limit", "2000");
-  url.searchParams.set("filters[state]", state);
-  if (district && typeof district === "string") {
-    url.searchParams.set("filters[district]", district);
-  }
-
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20_000);
-    const upstream = await fetch(url, { signal: controller.signal }).finally(() =>
-      clearTimeout(timeout),
-    );
-    if (!upstream.ok) {
-      const detail = await upstream.text().catch(() => "");
-      return res
-        .status(upstream.status)
-        .json({ error: "mandi_error", status: upstream.status, message: detail.slice(0, 400) });
-    }
-    const data = await upstream.json();
-    const rows = Array.isArray(data.records) ? data.records : [];
-
-    // Field names on this resource are lowercase (commodity, market, district,
-    // modal_price, min_price, max_price, arrival_date). We build two views in one
-    // pass: `records` (averaged modal per commodity — the existing nudge), and
-    // `markets` (one row per market — the per-market detail the owner features need).
-    const sums = new Map(); // commodity -> { total, n }
-    const markets = [];
-    let latestDate = null;
-    for (const r of rows) {
-      const commodity = String(r.commodity ?? "").trim();
-      const modal = Number(r.modal_price);
-      if (!commodity || !Number.isFinite(modal) || modal <= 0) continue;
-
-      const cur = sums.get(commodity) || { total: 0, n: 0 };
-      cur.total += modal;
-      cur.n += 1;
-      sums.set(commodity, cur);
-
-      const min = Number(r.min_price);
-      const max = Number(r.max_price);
-      const date = r.arrival_date ?? null;
-      markets.push({
-        market: String(r.market ?? "").trim(),
-        district: String(r.district ?? "").trim(),
-        commodity,
-        modal,
-        min: Number.isFinite(min) && min > 0 ? min : null,
-        max: Number.isFinite(max) && max > 0 ? max : null,
-        date: date ? String(date) : null,
-      });
-
-      if (date && (!latestDate || String(date) > String(latestDate))) latestDate = String(date);
-    }
-    const records = [...sums.entries()].map(([commodity, { total, n }]) => ({
-      commodity,
-      modalPrice: Math.round(total / n),
-    }));
-    return res.json({ date: latestDate, records, markets, count: rows.length });
+    return res.json(await fetchFeed(MANDI, state, typeof district === "string" ? district : ""));
   } catch (err) {
-    const aborted = err && err.name === "AbortError";
-    return res.status(aborted ? 504 : 502).json({
-      error: aborted ? "timeout" : "proxy_error",
-      message: String(err && err.message ? err.message : err),
+    const late = err?.name === "AbortError" || err?.name === "TimeoutError";
+    return res.status(late ? 504 : err?.status ?? 502).json({
+      error: late ? "timeout" : err?.status ? "mandi_error" : "proxy_error",
+      message: String(err?.message ?? err),
     });
+  }
+});
+
+/** Price alerts (server/alerts/core.mjs). GET key, POST sync | status | test | off. */
+app.all("/api/alerts/:action", async (req, res) => {
+  try {
+    const { status, body } = await alerts.handle(req.params.action, req.body);
+    res.status(status).json(body);
+  } catch {
+    res.status(500).json({ error: "alerts_error" });
   }
 });
 
@@ -455,3 +421,13 @@ app.listen(PORT, () => {
     `[counter-mitra] PostgreSQL ${sql ? `ready · ${demoShopCount} demo shop(s)` : "not configured (local-only mode)"}`,
   );
 });
+
+// Mandis report through the day, so look once each evening (19:00 in India).
+let lastRun = "";
+setInterval(() => {
+  const india = new Date(Date.now() + 5.5 * 3600_000).toISOString();
+  const day = india.slice(0, 10);
+  if (!MANDI_ON || day === lastRun || Number(india.slice(11, 13)) < 19) return;
+  lastRun = day;
+  alerts.run().then((r) => console.log("[counter-mitra] price alerts", r), () => console.log("[counter-mitra] price alerts failed"));
+}, 10 * 60_000).unref();
