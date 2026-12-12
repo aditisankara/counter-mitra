@@ -1,4 +1,5 @@
 import type { BaseUnit, Item } from "../db/types";
+import { OTHER_THINGS } from "../lang/otherThings";
 import type { LangPack } from "../lang/types";
 import { phraseSimilarity, samePhrase, wholePhrase } from "./fuzzy";
 import { normalize } from "./normalize";
@@ -7,6 +8,11 @@ import { normalize } from "./normalize";
 const MULTIPLE_MARGIN = 0.08;
 /** Most "did you mean" choices to offer when nothing matched for certain. */
 const MAX_GUESSES = 4;
+
+/** Real words for other things, so "ಸೋಪು" (soap) is not a misspelt "ಸೋಂಪು" (saunf). */
+const OTHER = new Set(
+  Object.values(OTHER_THINGS).join(",").split(",").map((w) => normalize(w, { digitMap: {} } as LangPack)).filter((w) => w && !w.includes(" ")),
+);
 
 export interface IndexedItem {
   id: number;
@@ -71,15 +77,17 @@ export function matchItem(
   const query = itemText.trim();
   if (!query) return { candidates: [], best: null, multiple: false, certain: false };
 
+  // Unless this shop does sell it, such a word must match letter for letter.
+  const other = query.split(" ").some((w) => OTHER.has(w) && !index.some((it) => it.terms.some((t) => t.split(" ").includes(w))));
   const whole = new Set<number>();
   const scored: Candidate[] = index
     .map((it) => {
       let score = 0;
       let certain = false;
       for (const term of it.terms) {
-        const full = wholePhrase(query, term);
+        const full = other ? query === term : wholePhrase(query, term);
         if (full) whole.add(it.id);
-        const sure = full || samePhrase(query, term);
+        const sure = full || (!other && samePhrase(query, term));
         const s = sure ? Math.max(0.9, phraseSimilarity(query, term)) : phraseSimilarity(query, term);
         if (sure) certain = true;
         if (s > score) score = s;

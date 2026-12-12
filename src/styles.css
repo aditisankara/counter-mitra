@@ -103,6 +103,7 @@ button.danger, .text-btn { color: var(--accent); }
   display: flex; align-items: center; width: 100%; min-height: 60px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
   background: none; font-size: 19px; font-weight: 400; color: var(--ink); text-decoration: none; text-align: left;
 }
+.sheet-note { color: var(--muted); padding: 16px 0 0; }
 .sheet-close { width: 100%; margin-top: 16px; }
 
 /* ===== Inner pages ===== */

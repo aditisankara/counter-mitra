@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import EngineBadge from "../components/EngineBadge";
 import Icon from "../components/Icon";
 import { rupees } from "../items/search";
+import { watchEars, type EarsState } from "../offline/ears";
 import { Tour, useTour, counterTour } from "../tour";
 import SetupCheck from "./SetupCheck";
 import { sounds } from "./sounds";
@@ -65,8 +66,7 @@ export default function CounterScreen() {
     <div className="counter">
       <header className="counter-head">
         <h1>Counter</h1>
-        {/* Both APIs need the network: offline, only the device can talk. */}
-        <EngineBadge stt={c.online ? c.stt : "off"} tts={c.online ? c.tts : "device"} />
+        <EngineBadge stt={c.stt} tts={c.online ? c.tts : "device"} />
       </header>
 
       <div className={`display${choosing ? " tall" : ""}`} data-tour="price" aria-live="polite">
@@ -74,7 +74,7 @@ export default function CounterScreen() {
       </div>
 
       <div className="mic-zone">
-        {c.online || listening ? (
+        {c.canAsk || listening ? (
           <button
             data-tour="hold"
             className={micClass}
@@ -92,7 +92,7 @@ export default function CounterScreen() {
             <Icon name="mic" />
           </button>
         ) : (
-          // Voice needs the network, so offline the same button opens the list.
+          // No connection, and offline voice is not saved yet: the same button opens the list.
           <button data-tour="hold" className="mic offline" aria-label="Pick an item from the list" onClick={() => setView("grid")}>
             <Icon name="list" />
           </button>
@@ -163,7 +163,7 @@ function Display({ c }: { c: CounterApi }) {
     const translated = spoken && /[^\u0000-ɏ -⁯]/.test(spoken);
     return <Notice title={spoken ?? "Ask the owner"} note={translated ? "Ask the owner" : undefined} />;
   }
-  if (!c.online) return <Notice title="No internet" note="Pick the item instead" />;
+  if (!c.canAsk) return <Notice title="No internet" note={c.gettingReady ? "Voice will be ready in a few seconds" : "Pick the item instead"} />;
   if (c.phase === "silence") return <Notice title="Say it again" note="Nothing was heard" />;
   if (c.phase === "error") {
     return /NotAllowed|Permission/i.test(c.errorText ?? "")
@@ -182,6 +182,19 @@ function Notice({ title, note }: { title: string; note?: string }) {
   );
 }
 
+const OFFLINE_TEXT: Record<EarsState, string> = {
+  off: "Voice without internet: not saved yet",
+  getting: "Voice without internet: saving…",
+  ready: "Voice without internet: ready",
+  failed: "Voice without internet: could not be saved",
+};
+
+function OfflineStatus() {
+  const [state, setState] = useState<EarsState>("off");
+  useEffect(() => watchEars(setState), []);
+  return <p className="sheet-note">{OFFLINE_TEXT[state]}</p>;
+}
+
 function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: () => void; onSetup: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -194,6 +207,7 @@ function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: 
         <button autoFocus onClick={onTour}>Show me how</button>
         <button onClick={onSetup}>Check mic and speaker</button>
         <a href="#lab">Lab</a>
+        <OfflineStatus />
         <button className="sheet-close" onClick={onClose}>Close</button>
       </div>
     </div>

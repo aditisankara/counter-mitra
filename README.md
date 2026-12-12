@@ -2,20 +2,20 @@
 
 ## What works with and without API keys
 
-**No API keys are required to install, run, or use the core app.** The practical
-difference is which voice services are available:
+**No API keys are required, and after the first visit no internet either.** Asking
+by voice and spoken answers both work on the phone itself, in Kannada, Hindi and
+English. A key adds a cloud service that understands more ways of speaking:
 
 | Capability | Without API keys | With an optional API key |
 |---|---|---|
 | Price lookup, owner PIN, typed price/item editing, history, missing-item log, and JSON/CSV import/export | ✅ Works locally in the browser | ✅ Works the same way |
 | Tap grid and saved price list | ✅ Works offline after the app has loaded once | ✅ Works offline after the app has loaded once |
-| Speech-to-text | ✅ Uses the browser's Web Speech API when the browser supports it; this may still require internet access | ✅ `SARVAM_API_KEY` enables India-tuned Sarvam STT; `WISPRFLOW_API_KEY` enables the optional enterprise Wispr adapter |
-| Spoken answers | ✅ Uses the device/browser voice | ✅ `SARVAM_API_KEY` enables Sarvam text-to-speech, with device speech as fallback |
+| Speech-to-text | ✅ A small speech model runs on the phone, offline. Until it has been saved (about 70 MB, once), the browser's own Web Speech API is used if there is one | ✅ `SARVAM_API_KEY` enables India-tuned Sarvam STT; `WISPRFLOW_API_KEY` enables the optional enterprise Wispr adapter. If the service fails, the phone answers by itself |
+| Spoken answers | ✅ Recordings that ship with the app. Any price up to ₹9,999 can be said | ✅ `SARVAM_API_KEY` adds live Sarvam speech, for items the owner adds |
 | Matching an unclear item name | ✅ Uses the local deterministic/fuzzy matcher | ✅ `LLM_BASE_URL` + `LLM_API_KEY` add an LLM fallback that may select an existing item, but can never invent a price |
 
-If the browser has no Web Speech support and no cloud speech key is configured,
-voice input is unavailable, but the tap grid and the rest of the local app still
-work. API keys stay in the backend proxy and are never sent to the browser. See
+The top of the counter shows which one is in use: **STT** (listening) and **TTS**
+(speaking), each **API** or **Device**. API keys stay in the backend proxy and are never sent to the browser. See
 [`.env.example`](.env.example) for the optional settings.
 
 WhatsApp delivery is not implemented yet; mandi price nudges currently appear
@@ -36,7 +36,7 @@ price and shows it in large digits**, so mishearings get caught. Prices come
 voice or typing) behind a PIN; every change is confirmed. Everything stays on one
 phone — no login, no sync.
 
-> **Status:** Milestones 1–5 complete. 182 tests. Built for the Scaler × Wispr
+> **Status:** Milestones 1–5 complete. Built for the Scaler × Wispr
 > Flow "India Runs on Voice" hackathon.
 
 ---
@@ -48,13 +48,32 @@ Recognition sits behind a **swappable adapter**, so the engine is a config choic
 | Engine | Default? | Key needed | Notes |
 |--------|----------|-----------|-------|
 | **Sarvam AI** | ✅ primary | yes (`SARVAM_API_KEY`) | India-tuned STT; strong on regional languages + Hinglish code-mixing. |
-| **Browser Web Speech** | fallback | no | Free, no backend. Used automatically when Sarvam has no key / is unreachable. |
+| **On the phone** | ✅ without a key or internet | no | Shruti (Udgam Labs, Apache-2.0), a small model for Kannada, Hindi and English, run with ONNX Runtime Web. See below. |
+| **Browser Web Speech** | until the model is saved | no | Free, no backend. May still need internet. |
 | **Wispr Flow** | optional | enterprise | Available when enterprise Wispr API credentials are configured. |
 
 The app is **language-agnostic**: the engine transcribes whatever is spoken, item
 matching is fuzzy against the owner's own aliases (any script), and only numbers,
-fractions and units use a small editable config (`src/lang`). Any cloud engine
-means audio leaves the phone; only the tap grid is fully on-device.
+fractions and units use a small editable config (`src/lang`). A cloud engine
+means audio leaves the phone; with the on-device one it never does.
+
+### Offline voice
+
+`src/offline` has the whole of it; the files it needs are in `public/offline`.
+
+- **Listening.** A small general model mishears shop words, but the shop's list is
+  short and known. So the model is asked two things: what it heard, and which
+  sentence made only of the shop's items, amounts and questions fits best. If they
+  are close, that is the answer. If not quite, or if two items are tied, the app asks
+  "did you mean…?" without a price. Otherwise it says to ask the owner.
+- **Speaking.** Every item's price was recorded once in Sarvam's voice. Prices the
+  owner changes are joined from recorded numbers.
+- **How well it works**, on computer-spoken questions (not yet on real people):
+  of 678 clear questions, 89% were answered right, 7% led to "did you mean" with the
+  right item, and 1 got a wrong price. With loud hiss added: 70%, 15% and 4.
+- The language picked in the walk-through decides which model listens: Kannada, or
+  Hindi. Both also know English.
+- After changing the item list or the phrases, run `scripts/record-voice.mjs`.
 
 ---
 
@@ -123,7 +142,8 @@ authentication mechanism. API details for the web and iOS clients are in
 
 Open the deployed HTTPS URL in Chrome on the counter phone →  **⋮ menu → Add to
 Home screen**. It installs as a full-screen app, keeps the screen awake while in
-use, and works offline (the tap grid) after the first load. Run **Setup** once to
+use, and works offline after the first load. **More → Voice without internet** says
+when voice is ready too. Run **Setup** once to
 test the mic, engine, and speaker.
 
 ## Using it
@@ -131,8 +151,8 @@ test the mic, engine, and speaker.
 **Counter (helper, default screen).** Hold the big button, say the item (and
 quantity), release. The phone speaks and shows the price. No quantity → per-unit
 price. Several matches (oil brands, rice grades) → tap the right one. Unknown item
-→ "ask the owner" (logged). Silence → "say it again". No signal → the **tap grid**
-(fully offline).
+→ "ask the owner" (logged). Silence → "say it again". No signal → the same, done
+on the phone.
 
 **Owner (PIN).** Set a PIN (auto-locks after 5 min). Update prices by voice
 ("sugar is now forty eight" → repeat → confirm), or add a loose item by voice
@@ -184,7 +204,7 @@ public/              PWA manifest, service worker, icon
 - ✅ Prices come only from the list (parser never produces a price).
 - ✅ Updates need confirmation (voice read-back + tick).
 - ✅ Prices persist across days and reboots (persistent IndexedDB).
-- ✅ Tap lookup works offline.
+- ✅ Tap lookup works offline, and so does voice.
 - ✅ Tests and build pass on a fresh clone.
 
 ## Out of scope

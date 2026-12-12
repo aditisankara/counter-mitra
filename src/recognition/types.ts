@@ -4,6 +4,10 @@ export interface RecognitionResult {
   /** All hypotheses, best-first. Browser speech returns several; the parser
    *  can try each against the item list (the brief's "use all alternatives"). */
   alternatives: string[];
+  /** Set when the engine is not sure: sentences to offer as a question, no price. */
+  maybe?: string[];
+  /** The on-device engine found one item and has no doubt about it. */
+  sure?: boolean;
   /** Language the engine reports, if any (Web Speech doesn't; Wispr does). */
   detectedLanguage: string | null;
   /** Press -> result latency measured in the browser (ms). <1.5s budget. */

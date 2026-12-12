@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
 import type { Settings } from "../db/types";
+import { Narrator } from "../speech/narrator";
 import { Speaker, warmUpVoices } from "../speech/speak";
+import { loadVoice } from "../offline/voice";
 import { captionFor, tourLang, ttsLocalesFor, type TourLang } from "./captions";
 import type { TourStep } from "./steps";
 
@@ -32,8 +34,8 @@ export interface UseTourOptions {
 
 /**
  * Drives a walk-through: tracks the current step, persists a per-tour "seen"
- * flag in Settings, speaks each caption in the picked language (device
- * TTS; text is always on screen as the offline fallback), and auto-advances the
+ * flag in Settings, speaks each caption in the picked language
+ * (recorded; the text is always on screen too), and auto-advances the
  * live step when the counter answers.
  */
 export function useTour(opts: UseTourOptions): TourApi {
@@ -44,7 +46,7 @@ export function useTour(opts: UseTourOptions): TourApi {
   // null = settings not loaded yet; true/false = whether this tour was seen.
   const [seen, setSeen] = useState<boolean | null>(null);
 
-  const speakerRef = useRef<Speaker | null>(null);
+  const speakerRef = useRef<Narrator | null>(null);
   const startedRef = useRef(false); // auto-start only once per mount
 
   // Load the reply language + seen flag; prepare a speaker.
@@ -57,7 +59,10 @@ export function useTour(opts: UseTourOptions): TourApi {
       const l = tourLang(s.tourLanguage, s.replyLanguage);
       setLang(l);
       setSeen(Boolean(s[seenKey]));
-      speakerRef.current = new Speaker({ locales: ttsLocalesFor(l) });
+      const narrator = new Narrator(new Speaker({ locales: ttsLocalesFor(l) }));
+      speakerRef.current = narrator;
+      void narrator.init();
+      void loadVoice(l);
     })();
     return () => {
       alive = false;
@@ -75,6 +80,7 @@ export function useTour(opts: UseTourOptions): TourApi {
 
   const setLanguage = useCallback((l: TourLang) => {
     setLang(l);
+    void loadVoice(l);
     void db.settings.update("singleton", { tourLanguage: l });
   }, []);
 
