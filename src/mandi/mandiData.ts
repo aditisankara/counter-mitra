@@ -86,10 +86,11 @@ export async function cacheMarketPrices(feed: MandiFeed, now = Date.now()): Prom
   const markets = feed.markets ?? [];
   if (!markets.length) return;
   const existing = await db.mandiPriceHistory.toArray();
-  const existingKeyDates = new Set(existing.map((p) => keyDate(p.commodity, p.date)));
+  // Demo rows must never block a real observation for the same date.
+  const existingKeyDates = new Set(existing.filter((p) => p.source !== "demo").map((p) => keyDate(p.commodity, p.date)));
   const { marketRows, points } = buildMarketCache(markets, feed.date, now, existingKeyDates);
   if (marketRows.length) await db.mandiMarketPrices.bulkPut(marketRows);
-  if (points.length) await db.mandiPriceHistory.bulkAdd(points);
+  if (points.length) await db.mandiPriceHistory.bulkAdd(points.map((point) => ({ ...point, source: "live" as const })));
 }
 
 /**
@@ -197,6 +198,8 @@ export interface MarketInsight {
   cheapest: Cheapest | null;
   /** Good-time-to-buy verdict from accumulated history, or null (no history yet). */
   timing: BuyTiming | null;
+  /** Makes sample-history signals visibly distinguishable from accumulated data. */
+  timingSource: "live" | "demo" | null;
 }
 
 /** Group cached market rows by canonical commodity key. */
@@ -231,7 +234,9 @@ export async function getCheapest(key: string): Promise<Cheapest | null> {
 
 /** Good-time-to-buy verdict for one commodity key, from accumulated history. */
 export async function getBuyTiming(key: string): Promise<BuyTiming | null> {
-  const points = await db.mandiPriceHistory.where("commodity").equals(key).toArray();
+  const settings = await getSettings();
+  const rows = await db.mandiPriceHistory.where("commodity").equals(key).toArray();
+  const points = rows.filter((point) => settings.ownerDemoMode ? point.source === "demo" : point.source !== "demo");
   return buyTiming(points);
 }
 
@@ -241,7 +246,7 @@ export async function getBuyTiming(key: string): Promise<BuyTiming | null> {
  * accrual (maybeRefreshMandi) takes over from there. Returns rows added (0 = skipped).
  */
 export async function seedMandiHistoryIfEmpty(now = Date.now()): Promise<number> {
-  const count = await db.mandiPriceHistory.count();
+  const count = await db.mandiPriceHistory.filter((point) => point.source === "demo").count();
   if (count > 0) return 0;
   const rows: MandiPricePoint[] = samplePriceHistory(now);
   await db.mandiPriceHistory.bulkAdd(rows);
@@ -262,7 +267,10 @@ export async function getMarketInsights(): Promise<MarketInsight[]> {
 
   // History grouped by key, for buy-timing.
   const histByKey = new Map<string, MandiPricePoint[]>();
-  for (const p of history) {
+  const selectedHistory = history.filter((point) => settings.ownerDemoMode
+    ? point.source === "demo"
+    : point.source !== "demo");
+  for (const p of selectedHistory) {
     const list = histByKey.get(p.commodity);
     if (list) list.push(p);
     else histByKey.set(p.commodity, [p]);
@@ -286,6 +294,7 @@ export async function getMarketInsights(): Promise<MarketInsight[]> {
       bargain: rows ? bargainNumber(rows, settings.mandiMarket) : null,
       cheapest: rows ? cheapestMarket(rows, settings.mandiMarket) : null,
       timing: buyTiming(points),
+      timingSource: points.length ? (settings.ownerDemoMode ? "demo" : "live") : null,
     });
   }
   return out;

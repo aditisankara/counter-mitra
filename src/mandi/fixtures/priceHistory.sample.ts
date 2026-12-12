@@ -72,6 +72,7 @@ export function samplePriceHistory(now = Date.now(), days = 30): MandiPricePoint
         modal: Math.max(1, Math.round(base * (1 + wave + tilt))),
         date: ymd(now - i * DAY_MS),
         fetchedAt: now,
+        source: "demo",
       });
     }
   }

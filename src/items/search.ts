@@ -27,5 +27,7 @@ export function localName(item: Item): string | null {
 
 /** "₹45", "₹37.5" — never rounds away paise the owner set. */
 export function rupees(value: number): string {
-  return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return Number.isFinite(value)
+    ? `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+    : "Price unavailable";
 }

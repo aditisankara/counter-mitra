@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { db } from "../../db/db";
 import { rupees } from "../../items/search";
 import {
   getMarketInsights,
@@ -51,6 +52,7 @@ export default function MandiMarket({
   const loadDemoHistory = async () => {
     setSeeding(true);
     await seedMandiHistoryIfEmpty();
+    await db.settings.update("singleton", { ownerDemoMode: true });
     setSeeding(false);
     setLocalTick((t) => t + 1);
   };
@@ -92,6 +94,9 @@ export default function MandiMarket({
       </details>
       <details className="fold">
         <summary>Good time to buy</summary>
+        {timings.some(({ it }) => it.timingSource === "demo") && (
+          <p className="muted">Sample history for demonstration—not a live buying recommendation.</p>
+        )}
         {timings.map(({ it, label }) => line(it, <span className={label.cls}>{label.text}</span>))}
         {!hasHistory && (
           <>

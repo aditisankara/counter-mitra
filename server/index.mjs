@@ -13,10 +13,20 @@ import cors from "cors";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCatalogueRouter, provisionDemoShops } from "./catalogue.mjs";
+import { connectDatabase } from "./database.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = resolve(__dirname, "..", "dist");
+const DATABASE_URL = process.env.DATABASE_URL || "";
+const sql = await connectDatabase({
+  url: DATABASE_URL,
+  migrationsDir: resolve(__dirname, "migrations"),
+});
+const demoShopCount = sql
+  ? await provisionDemoShops(sql, process.env.DEMO_SHOP_KEYS || "")
+  : 0;
 
 const SARVAM_KEY = process.env.SARVAM_API_KEY || "";
 const SARVAM_URL =
@@ -49,14 +59,23 @@ const MANDI_ON = Boolean(MANDI_KEY);
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "40mb" })); // base64 WAV
+app.use("/api/v1", createCatalogueRouter({ sql }));
 
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
+    database: {
+      configured: Boolean(sql),
+      demoShops: demoShopCount,
+    },
     engines: {
       sarvam: { hasKey: Boolean(SARVAM_KEY), model: SARVAM_MODEL },
       wispr: { hasKey: Boolean(WISPR_KEY) },
       llm: { configured: LLM_ON, model: LLM_ON ? LLM_MODEL : null },
+      // The general item resolver uses the configured LLM. Owner planning is
+      // deliberately disabled until a separate, explicit data-sharing consent
+      // path exists for transcripts/catalogue context.
+      ownerAssistant: { configured: false },
       tts: { configured: Boolean(SARVAM_KEY) },
       mandi: { configured: MANDI_ON },
     },
@@ -431,5 +450,8 @@ app.listen(PORT, () => {
   );
   console.log(
     `[counter-mitra] Mandi prices ${MANDI_ON ? "key loaded" : "no key (optional)"}`,
+  );
+  console.log(
+    `[counter-mitra] PostgreSQL ${sql ? `ready · ${demoShopCount} demo shop(s)` : "not configured (local-only mode)"}`,
   );
 });

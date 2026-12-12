@@ -120,9 +120,25 @@ function mutationToken(): string {
 async function shopSeries(item: Item, days: number): Promise<NumericPoint[]> {
   const since = Date.now() - days * DAY;
   const history = await db.priceHistory.where("itemId").equals(item.id as number).sortBy("changedAt");
-  return history
-    .filter((entry) => entry.changedAt >= since)
-    .map((entry) => ({ date: dateKey(entry.changedAt), value: entry.newPrice }));
+  const within = history.filter((entry) => entry.changedAt >= since && entry.changedAt <= Date.now());
+  const before = [...history].reverse().find((entry) => entry.changedAt < since);
+  const firstOld = within[0]?.oldPrice;
+  const baseline = before?.newPrice ?? firstOld;
+  const points: NumericPoint[] = [];
+  if (baseline != null && Number.isFinite(baseline)) {
+    points.push({ date: dateKey(since), value: baseline });
+  }
+  for (const entry of within) {
+    if (Number.isFinite(entry.newPrice) && entry.newPrice >= 0) {
+      points.push({ date: dateKey(entry.changedAt), value: entry.newPrice });
+    }
+  }
+  // The current catalogue value is the truthful endpoint even if an older
+  // imported database missed its final audit row.
+  if (Number.isFinite(item.pricePerUnit) && item.pricePerUnit >= 0) {
+    points.push({ date: dateKey(Date.now()), value: item.pricePerUnit });
+  }
+  return points;
 }
 
 async function prepareMandi(demoMode: boolean): Promise<void> {
@@ -265,8 +281,8 @@ export async function executeOwnerTool(
     let points = await shopSeries(item, days);
     if (demoMode) points = demoShopSeries([item.name, ...item.aliases].join(" ")) ?? points;
     const stats = describeSeries(points);
-    if (!stats) return { result: fail(`There is not enough shop-price history for ${item.name}.`) };
-    return { result: { ok: true, source: demoMode ? "demo" : "local", sourceDate: points[points.length - 1]?.date ?? null, data: { item: item.name, unit: item.baseUnit, periodDays: days, stats, points } } };
+    if (!stats || stats.observations < 2) return { result: fail(`There is not enough shop-price history for ${item.name}. I need at least two dated prices to describe a change.`, { observations: stats?.observations ?? 0 }) };
+    return { result: { ok: true, source: demoMode ? "demo" : "local", sourceDate: stats.latestDate, data: { item: item.name, unit: item.baseUnit, periodDays: days, stats, points } } };
   }
 
   const mapping = commodityForItem(item.name);
@@ -276,28 +292,35 @@ export async function executeOwnerTool(
 
   if (call.name === "get_latest_mandi_price") {
     const cached = await db.mandiPrices.get(mapping.key);
-    const history = await db.mandiPriceHistory.where("commodity").equals(mapping.key).sortBy("date");
+    const allHistory = await db.mandiPriceHistory.where("commodity").equals(mapping.key).sortBy("date");
+    const history = allHistory.filter((point) => demoMode ? point.source === "demo" : point.source !== "demo");
     const latestPoint = history[history.length - 1];
-    const fetchedAt = cached?.fetchedAt ?? latestPoint?.fetchedAt ?? 0;
+    const usableCached = demoMode ? undefined : cached;
+    const modal = usableCached?.modalPrice ?? latestPoint?.modal;
+    if (!Number.isFinite(modal) || !(modal! > 0)) return { result: fail(`No valid recent APMC price is available for ${item.name}.`) };
+    const fetchedAt = usableCached?.fetchedAt ?? latestPoint?.fetchedAt ?? 0;
     const source = dataSource(fetchedAt, demoMode);
     if (source === "none") return { result: fail(`No recent APMC price is available for ${item.name}.`) };
-    return { result: { ok: true, source, sourceDate: cached?.date ?? latestPoint?.date ?? null, data: { item: item.name, commodity: mapping.key, modalPerQuintal: cached?.modalPrice ?? latestPoint?.modal, modalPerKg: (cached?.modalPrice ?? latestPoint?.modal ?? 0) / 100 } } };
+    return { result: { ok: true, source, sourceDate: usableCached?.date ?? latestPoint?.date ?? null, data: { item: item.name, commodity: mapping.key, modalPerQuintal: modal, modalPerKg: modal! / 100 } } };
   }
 
   if (call.name === "analyze_mandi_price_history") {
     const days = Math.max(2, Math.min(365, numberArg(call.arguments, "periodDays", 30)));
     const since = dateKey(Date.now() - days * DAY);
-    const rows = (await db.mandiPriceHistory.where("commodity").equals(mapping.key).sortBy("date")).filter((row) => row.date >= since);
-    const points = rows.map((row) => ({ date: row.date, value: row.modal / 100 }));
+    const rows = (await db.mandiPriceHistory.where("commodity").equals(mapping.key).sortBy("date"))
+      .filter((row) => row.date >= since && (demoMode ? row.source === "demo" : row.source !== "demo"));
+    const validRows = rows.filter((row) => Number.isFinite(row.modal) && row.modal > 0);
+    const points = validRows.map((row) => ({ date: row.date, value: row.modal / 100 }));
     const stats = describeSeries(points);
     if (!stats || stats.observations < 2) return { result: fail(`There are not enough APMC observations to describe a trend for ${item.name}.`) };
-    const source = dataSource(rows[rows.length - 1]?.fetchedAt ?? 0, demoMode);
+    const source = dataSource(validRows[validRows.length - 1]?.fetchedAt ?? 0, demoMode);
     if (source === "none") return { result: fail(`The APMC history for ${item.name} is too old to use.`) };
-    return { result: { ok: true, source, sourceDate: rows[rows.length - 1]?.date ?? null, data: { item: item.name, commodity: mapping.key, unit: "kg", periodDays: days, stats, points } } };
+    return { result: { ok: true, source, sourceDate: stats.latestDate, data: { item: item.name, commodity: mapping.key, unit: "kg", periodDays: days, stats, points } } };
   }
 
   if (call.name === "compare_mandi_prices") {
-    const rows = await db.mandiMarketPrices.where("commodity").equals(mapping.key).toArray();
+    const rows = (await db.mandiMarketPrices.where("commodity").equals(mapping.key).toArray())
+      .filter((row) => Number.isFinite(row.modal) && row.modal > 0 && row.market.trim());
     if (!rows.length) return { result: fail(`No per-market comparison is available for ${item.name}.`) };
     const sorted = [...rows].sort((a, b) => a.modal - b.modal);
     const latest = Math.max(...rows.map((row) => row.fetchedAt));

@@ -177,6 +177,8 @@ export interface MandiPricePoint {
   date: string;
   /** When the point was recorded (epoch ms). */
   fetchedAt: number;
+  /** Provenance guard: old rows without this field are real/live cache rows. */
+  source?: "live" | "demo";
 }
 
 /**

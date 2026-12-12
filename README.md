@@ -18,6 +18,10 @@ The top of the counter shows which one is in use: **STT** (listening) and **TTS*
 (speaking), each **API** or **Device**. API keys stay in the backend proxy and are never sent to the browser. See
 [`.env.example`](.env.example) for the optional settings.
 
+WhatsApp delivery is not implemented yet; mandi price nudges currently appear
+only inside Owner mode. See the [Twilio WhatsApp status and test guide](docs/twilio-whatsapp-testing.md)
+for the credentials, Sandbox setup, test cases, and remaining implementation.
+
 **Voice price lookup for a kirana shop counter, in the shop's own language.**
 
 Kirana prices change with every restock and live in the owner's head. When the
@@ -113,6 +117,26 @@ PORT=3000 SARVAM_API_KEY=... node server/index.mjs
 Put it behind HTTPS (voice capture and PWA install require a secure origin).
 Set `SARVAM_API_KEY` in the environment; without it the app still runs on Web
 Speech.
+
+### Optional shared catalogue database
+
+The deployed server can also connect to a managed PostgreSQL database for a
+multishop catalogue. Local IndexedDB remains the offline store; PostgreSQL is
+optional, and leaving `DATABASE_URL` unset preserves the original local-only
+behaviour.
+
+Set these deployment variables:
+
+```bash
+DATABASE_URL=postgresql://...
+DEMO_SHOP_KEYS=shop-one=a-long-demo-key,shop-two=another-long-demo-key
+```
+
+The server runs `server/migrations/*.sql` on startup and provisions each demo
+shop. Catalogue requests use `X-Shop-Key`; every query is scoped to the matching
+shop. The demo keys are hashed in PostgreSQL and are intentionally a temporary
+authentication mechanism. API details for the web and iOS clients are in
+[`docs/catalogue-api.md`](docs/catalogue-api.md).
 
 ## Install on a phone
 

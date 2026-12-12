@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { db } from "../../db/db";
 import type { PriceChange } from "../../db/types";
+import { rupees } from "../../items/search";
+
+function historyDate(value: number): string {
+  const date = new Date(value);
+  return Number.isFinite(value) && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString()
+    : "Date unavailable";
+}
 
 export default function PriceHistory() {
   const [rows, setRows] = useState<Array<PriceChange & { name: string }>>([]);
@@ -24,10 +32,10 @@ export default function PriceHistory() {
         <div className="hist-row" key={r.id}>
           <span className="hist-name">{r.name}</span>
           <span className="hist-change">
-            {r.oldPrice == null ? "new" : `₹${r.oldPrice}`} → <strong>₹{r.newPrice}</strong>
+            {r.oldPrice == null ? "new" : rupees(r.oldPrice)} → <strong>{rupees(r.newPrice)}</strong>
           </span>
           <span className="hist-meta muted">
-            {new Date(r.changedAt).toLocaleDateString()} · {r.source.replace("owner-", "")}
+            {historyDate(r.changedAt)} · {r.source.replace("owner-", "")}
           </span>
         </div>
       ))}

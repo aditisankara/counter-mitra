@@ -183,7 +183,7 @@ function SettingsPage({ open, onChange, onReplayTour }: {
         <Row title="Price history" onClick={() => open("history")} />
         <Row title="Backup and restore" onClick={() => open("backup")} />
         <label className="row">
-          <span>Demo market data<small>Used when live mandi history is missing</small></span>
+          <span>Demo market data<small>Clearly labelled sample history; never mixed with live rates</small></span>
           <input type="checkbox" role="switch" className="switch" checked={s.ownerDemoMode ?? false} onChange={(e) => void save({ ownerDemoMode: e.target.checked })} />
         </label>
       </div>
