@@ -74,6 +74,7 @@ export const defaultPack: LangPack = {
     ml: "ml", milliliter: "ml", millilitre: "ml",
     piece: "piece", pieces: "piece", pcs: "piece", pc: "piece",
     nag: "piece", adad: "piece", // VERIFY: nag/adad regional for "piece"
+    bunch: "bunch", bunches: "bunch", gaddi: "bunch", "गड्डी": "bunch", guchha: "bunch", "गुच्छा": "bunch", // VERIFY
     dozen: "dozen", dozens: "dozen", darjan: "dozen", दर्जन: "dozen", // VERIFY: darjan/दर्जन
   },
 

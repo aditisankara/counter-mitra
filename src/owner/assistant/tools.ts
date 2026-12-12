@@ -20,7 +20,7 @@ import type {
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_CACHE_AGE = 7 * DAY;
-const VALID_UNITS = new Set<CanonicalUnit>(["kg", "g", "litre", "ml", "piece", "dozen"]);
+const VALID_UNITS = new Set<CanonicalUnit>(["kg", "g", "litre", "ml", "piece", "dozen", "bunch"]);
 
 function textArg(args: Record<string, unknown>, key: string): string {
   return typeof args[key] === "string" ? String(args[key]).trim() : "";
@@ -85,7 +85,7 @@ function normalizeUnit(value: string): CanonicalUnit | null {
     kilogram: "kg", kilograms: "kg", gram: "g", grams: "g",
     l: "litre", liter: "litre", liters: "litre", litres: "litre",
     millilitre: "ml", millilitres: "ml", milliliter: "ml", milliliters: "ml",
-    pieces: "piece", pcs: "piece",
+    pieces: "piece", pcs: "piece", bunches: "bunch",
   };
   const normalized = value.toLowerCase().trim();
   const unit = aliases[normalized] ?? normalized;
@@ -96,6 +96,7 @@ function baseUnitFor(unit: CanonicalUnit): BaseUnit {
   if (unit === "kg") return "kg";
   if (unit === "g") return "g";
   if (unit === "litre" || unit === "ml") return "litre";
+  if (unit === "bunch") return "bunch";
   return "piece";
 }
 

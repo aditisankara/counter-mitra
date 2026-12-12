@@ -84,10 +84,29 @@ export function sameWord(a: string, b: string): boolean {
     Math.max(x.length, y.length) >= TYPO_MIN_LENGTH && levenshtein(x, y) <= 1;
 }
 
-/** Every word of `query` is surely a word of `term` ("dal chini" = "dalchini" too). */
+const JOINERS = new Set(["ka", "ki", "ke"]);
+
+/**
+ * `query` is the whole of `term`, not just part of it: "atta" is the whole of
+ * "atta" but only part of "besan atta". Ignores ka/ki/ke and word spacing.
+ */
+export function wholePhrase(query: string, term: string): boolean {
+  const words = (s: string) => s.split(/\s+/).filter((w) => w && !JOINERS.has(w));
+  const q = words(query);
+  const t = words(term);
+  if (!q.length || !t.length) return false;
+  return (q.length === t.length && q.every((w, i) => sameWord(w, t[i]))) ||
+    foldSpelling(q.join("")) === foldSpelling(t.join(""));
+}
+
+/**
+ * Every word of `query` is a word of `term` ("dal chini" = "dalchini" too). A
+ * misspelt word only counts when it is the whole name: one letter turns "sabun"
+ * (soap) into "sabut", which is merely one word of "sabut urad".
+ */
 export function samePhrase(query: string, term: string): boolean {
   const q = query.split(/\s+/).filter(Boolean);
   const t = term.split(/\s+/).filter(Boolean);
   if (!q.length || !t.length) return false;
-  return q.every((w) => t.some((x) => sameWord(w, x))) || foldSpelling(q.join("")) === foldSpelling(t.join(""));
+  return wholePhrase(query, term) || q.every((w) => t.some((x) => foldSpelling(w) === foldSpelling(x)));
 }

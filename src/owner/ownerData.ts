@@ -1,7 +1,7 @@
 import { db } from "../db/db";
 import type { BaseUnit, Item, PriceChange } from "../db/types";
 
-const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece"];
+const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
 
 // ---------- pure helpers (testable without a DB) ----------
 

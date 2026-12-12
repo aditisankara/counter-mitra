@@ -143,7 +143,7 @@ other scripts, rely on dual-script aliases or extend it.
 
 ```
 server/index.mjs     One Node server: serves the built app + /api proxy (holds keys)
-src/db/              Dexie schema, ~45 seeded items, price history, persistence
+src/db/              Dexie schema, 86 seeded items (estimated prices), price history, persistence
 src/lang/            Interpretation packs (digits/fractions/units/phrases) + template
 src/audio/           Push-to-talk recorder + 16kHz WAV encoder (pure, tested)
 src/recognition/     Swappable adapters: Sarvam (default), Web Speech, Wispr, mock

@@ -7,7 +7,7 @@ import { transliterate } from "./translit";
  *  2. native digits -> ASCII (pack.digitMap)
  *  3. Devanagari -> Latin (best-effort transliteration)
  *  4. strip combining marks (accents)
- *  5. drop punctuation (keep letters, digits, '.', spaces)
+ *  5. drop punctuation (keep letters, digits, spaces, and '.' inside numbers)
  *  6. collapse whitespace
  *
  * The SAME function is applied to transcripts and to aliases, so both sides meet
@@ -32,6 +32,8 @@ export function normalize(text: string, pack: LangPack): string {
   // Devanagari is romanised above, while Kannada/Tamil/etc. survive as native
   // script and match native-script aliases directly.
   s = s.replace(/[^\p{L}\p{N}\p{M}.\s]/gu, " ");
+  // A dot is only meaningful inside a number: "1.5 kg" but not "idli rava."
+  s = s.replace(/(?<!\d)\.|\.(?!\d)/g, " ");
 
   // Collapse spaces.
   return s.replace(/\s+/g, " ").trim();

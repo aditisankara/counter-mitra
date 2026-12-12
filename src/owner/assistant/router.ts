@@ -3,7 +3,7 @@ import { parseVoiceItemCreation } from "../voiceCreate";
 import type { OwnerToolCall } from "./types";
 
 const numberPattern = /(?:₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?)?\s*(\d+(?:\.\d+)?)/gi;
-const unitPattern = /\b(kg|kilograms?|kilo|g|grams?|litres?|liters?|l|ml|pieces?|pcs?|dozen)\b|(?:ಕೆಜಿ|ಕಿಲೋ|ಗ್ರಾಂ|ಲೀಟರ್|ಮಿಲಿ|पीस|किलो|किलोग्राम|ग्राम|लीटर)/i;
+const unitPattern = /\b(kg|kilograms?|kilo|g|grams?|litres?|liters?|l|ml|pieces?|pcs?|dozen|bunch(?:es)?)\b|(?:ಕೆಜಿ|ಕಿಲೋ|ಗ್ರಾಂ|ಲೀಟರ್|ಮಿಲಿ|ಕಟ್ಟು|गड्डी|पीस|किलो|किलोग्राम|ग्राम|लीटर)/i;
 
 function id(): string { return `local-${Date.now()}`; }
 function call(name: OwnerToolCall["name"], args: Record<string, unknown>): OwnerToolCall {

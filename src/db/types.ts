@@ -2,7 +2,7 @@
 // Prices are always stored per BASE unit and only ever come from `Item.pricePerUnit`.
 
 /** Canonical base units. An item's price is per ONE of these. */
-export type BaseUnit = "kg" | "g" | "litre" | "piece";
+export type BaseUnit = "kg" | "g" | "litre" | "piece" | "bunch";
 
 export interface Item {
   id?: number;

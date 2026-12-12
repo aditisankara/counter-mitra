@@ -1,6 +1,6 @@
 import type { BaseUnit, Item } from "../db/types";
 import type { LangPack } from "../lang/types";
-import { phraseSimilarity, samePhrase } from "./fuzzy";
+import { phraseSimilarity, samePhrase, wholePhrase } from "./fuzzy";
 import { normalize } from "./normalize";
 
 /** How far below the top score another candidate can be and still be offered. */
@@ -56,7 +56,9 @@ export function buildMatchIndex(items: Item[], pack: LangPack): IndexedItem[] {
 }
 
 /**
- * Match normalised `itemText` against the index, in three levels:
+ * Match normalised `itemText` against the index, in four levels:
+ *  - whole: the words are the item's full name -> rules out partial matches, so
+ *    "atta" is wheat flour even though besan is also called "chane ka atta".
  *  - certain: the words are the item's name (allowing for spelling) -> answer.
  *  - close: similar spelling only -> `certain: false`, so the caller asks first.
  *  - neither (below `threshold`): no candidates.
@@ -69,12 +71,15 @@ export function matchItem(
   const query = itemText.trim();
   if (!query) return { candidates: [], best: null, multiple: false, certain: false };
 
+  const whole = new Set<number>();
   const scored: Candidate[] = index
     .map((it) => {
       let score = 0;
       let certain = false;
       for (const term of it.terms) {
-        const sure = samePhrase(query, term);
+        const full = wholePhrase(query, term);
+        if (full) whole.add(it.id);
+        const sure = full || samePhrase(query, term);
         const s = sure ? Math.max(0.9, phraseSimilarity(query, term)) : phraseSimilarity(query, term);
         if (sure) certain = true;
         if (s > score) score = s;
@@ -91,7 +96,7 @@ export function matchItem(
     .sort((a, b) => b.confidence - a.confidence);
 
   // One certain match rules out every lookalike.
-  const sure = scored.filter((c) => c.certain);
+  const sure = whole.size > 0 ? scored.filter((c) => whole.has(c.id)) : scored.filter((c) => c.certain);
   const above = sure.length > 0 ? sure : scored.filter((c) => c.confidence >= threshold);
   if (above.length === 0) return { candidates: [], best: null, multiple: false, certain: false };
 

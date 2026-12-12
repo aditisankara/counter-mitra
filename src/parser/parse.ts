@@ -6,6 +6,7 @@ import {
   toBaseQuantity,
 } from "./numbers";
 import { type Candidate, type IndexedItem, matchItem } from "./match";
+import { foldSpelling } from "./fuzzy";
 import { buildLexicon, type Lexicon } from "./lexicon";
 import { roundRupees } from "./pricing";
 
@@ -70,6 +71,28 @@ function cueTokens(words: string[], pack: LangPack, lex: Lexicon): Set<string> {
   return set;
 }
 
+/**
+ * Some names contain a word that is also a unit or fraction: "green GRAM",
+ * "hesaru KAALU" (kaalu = quarter). Join such a pair into one word so the number
+ * reader leaves it alone. A pair that starts with a number ("500 gram") never is.
+ */
+function joinNameUnits(tokens: string[], index: IndexedItem[], lex: Lexicon): string[] {
+  const special = (t: string) => t in lex.unitWords || t in lex.fractionWords;
+  const number = (t: string | undefined) => t !== undefined && (/^\d/.test(t) || t in lex.numberWords || t in lex.fractionWords);
+  if (!tokens.some(special)) return tokens;
+  const isName = (a: string, b: string) => {
+    const pair = `${foldSpelling(a)} ${foldSpelling(b)}`;
+    return index.some((it) => it.terms.some((t) => t.split(" ").map(foldSpelling).join(" ") === pair));
+  };
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const [a, b] = [tokens[i], tokens[i + 1]];
+    const joins = b !== undefined && (special(b) ? !number(a) && !special(a) : special(a) && !number(tokens[i - 1]));
+    if (joins && isName(a, b)) { out.push(a + b); i++; } else out.push(a);
+  }
+  return out;
+}
+
 export function parse(raw: string, ctx: ParseContext): ParseResult {
   const { pack, index, threshold } = ctx;
   const normalized = normalize(raw, pack);
@@ -102,7 +125,7 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
   }
 
   // Pull numbers, fraction, unit; the rest is candidate item text.
-  const { numbers, fraction, unit, remainder } = extractNumeric(tokens, lex);
+  const { numbers, fraction, unit, remainder } = extractNumeric(joinNameUnits(tokens, index, lex), lex);
 
   // Is this a price UPDATE? (update cue phrase, or a price with a currency word)
   const normPad = padded(normalized);

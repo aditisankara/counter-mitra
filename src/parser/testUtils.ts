@@ -1,12 +1,12 @@
 import type { Item } from "../db/types";
-import { SEED_ITEMS } from "../db/seed";
+import { FIRST_CATALOGUE } from "./fixtures/firstCatalogue";
 import { defaultPack } from "../lang/packs/default";
 import { buildMatchIndex } from "./match";
 import type { ParseContext } from "./parse";
 
-/** Seed items with stable ids assigned (1-based), as if loaded from the DB. */
+/** Test items (the first built-in list) with stable ids assigned (1-based), as if loaded from the DB. */
 export function seedItemsWithIds(now = 0): Item[] {
-  return SEED_ITEMS.map((s, i) => ({
+  return FIRST_CATALOGUE.map((s, i) => ({
     ...s,
     id: i + 1,
     createdAt: now,

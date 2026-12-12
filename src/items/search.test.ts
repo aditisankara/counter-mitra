@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { SEED_ITEMS } from "../db/seed";
+import { FIRST_CATALOGUE } from "../parser/fixtures/firstCatalogue";
 import type { Item } from "../db/types";
 import { localName, rupees, searchItems } from "./search";
 
-const items: Item[] = SEED_ITEMS.map((s, i) => ({ ...s, id: i + 1, createdAt: 0, updatedAt: 0 }));
+const items: Item[] = FIRST_CATALOGUE.map((s, i) => ({ ...s, id: i + 1, createdAt: 0, updatedAt: 0 }));
 const names = (q: string) => searchItems(items, q).map((i) => i.name);
 
 describe("searchItems", () => {

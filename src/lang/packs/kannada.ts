@@ -50,6 +50,7 @@ export const kannadaPack: LangPack = {
     "ಗ್ರಾಂ": "g", "ಗ್ರಾಮ್": "g", "ಗ್ರಾಂಗೆ": "g", "ಗ್ರಾಮಿಗೆ": "g",
     "ಲೀಟರ್": "litre", "ಲೀಟರಿಗೆ": "litre", "ಎಂಎಲ್": "ml",
     "ತುಂಡು": "piece", "ಪೀಸ್": "piece", "ಪೀಸಿಗೆ": "piece", "ಡಜನ್": "dozen",
+    "ಕಟ್ಟು": "bunch", kattu: "bunch", // VERIFY
     keji: "kg", kilo: "kg", kg: "kg", kilogram: "kg",
     graam: "g", gram: "g", gm: "g", liter: "litre", litre: "litre", ltr: "litre",
     ml: "ml", tundu: "piece", piece: "piece", dozen: "dozen", dajan: "dozen", // VERIFY
