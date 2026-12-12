@@ -4,7 +4,8 @@ import type { Item, OwnerLanguage } from "../../db/types";
 import { makeAdapter, type RecognitionAdapter, type RecognitionController } from "../../recognition";
 import { Narrator } from "../../speech/narrator";
 import { Speaker } from "../../speech/speak";
-import { addItem, updatePrice } from "../ownerData";
+import { dismissNudge, maybeRefreshMandi } from "../../mandi/mandiData";
+import { addAlias, addItem, deleteItem, editItem, updatePrice } from "../ownerData";
 import { composeOwnerAnswer, planOwnerRequest } from "./api";
 import { fallbackAnswer, isGroundedAnswer, proposalText } from "./responses";
 import { routeOwnerRequest } from "./router";
@@ -19,9 +20,30 @@ const clarification: Record<OwnerLanguage, string> = {
   hi: "वस्तु का नाम बताकर दुकान भाव, APMC भाव, रुझान, तुलना या खरीद संकेत पूछिए।",
   kn: "ವಸ್ತುವಿನ ಹೆಸರು ಹೇಳಿ ಅಂಗಡಿ ಬೆಲೆ, APMC ಬೆಲೆ, ಪ್ರವೃತ್ತಿ, ಹೋಲಿಕೆ ಅಥವಾ ಖರೀದಿ ಸೂಚನೆ ಕೇಳಿ.",
 };
+const examples: Record<OwnerLanguage, string[]> = {
+  en: ["Show my inventory", "Add kesar, 1 gram, ₹300", "Set elaichi to ₹350 per 100 grams", "Show price alerts"],
+  hi: ["मेरी सामान सूची दिखाओ", "केसर 1 ग्राम 300 रुपये में जोड़ो", "आलू का भाव 30 रुपये किलो कर दो", "भाव अलर्ट दिखाओ"],
+  kn: ["ನನ್ನ ವಸ್ತುಗಳ ಪಟ್ಟಿ ತೋರಿಸಿ", "ಕೇಸರಿ 1 ಗ್ರಾಂ 300 ರೂಪಾಯಿಗೆ ಸೇರಿಸಿ", "ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ", "ಬೆಲೆ ಎಚ್ಚರಿಕೆ ತೋರಿಸಿ"],
+};
 
 function isConfirm(text: string): boolean { return /\b(?:yes|confirm|save|haan|han|haudu)\b|हाँ|हां|कर दो|ಹೌದು|ಉಳಿಸಿ|ಮಾಡಿ/i.test(text); }
 function isCancel(text: string): boolean { return /\b(?:no|cancel|stop|nahi|beda)\b|नहीं|ಬೇಡ/i.test(text); }
+function mutationTool(pending: PendingOwnerMutation): OwnerToolCall["name"] {
+  return pending.kind === "price-update" ? "propose_price_update"
+    : pending.kind === "item-add" ? "propose_item_add"
+    : pending.kind === "item-rename" ? "propose_item_rename"
+    : pending.kind === "alias-add" ? "propose_alias_add"
+    : pending.kind === "item-delete" ? "propose_item_delete"
+    : pending.kind === "mandi-setup" ? "propose_mandi_setup"
+    : "propose_alert_dismiss";
+}
+
+function doneText(pending: PendingOwnerMutation, language: OwnerLanguage): string {
+  const subject = pending.kind === "price-update" ? pending.itemName : pending.kind === "item-add" ? pending.name : pending.kind === "item-rename" ? pending.newName : pending.kind === "alias-add" ? pending.alias : pending.kind === "item-delete" ? pending.itemName : pending.kind === "mandi-setup" ? pending.state : pending.itemName;
+  if (language === "hi") return `${subject}: बदलाव सेव हो गया।`;
+  if (language === "kn") return `${subject}: ಬದಲಾವಣೆಯನ್ನು ಉಳಿಸಲಾಗಿದೆ.`;
+  return `${subject}: the change is saved.`;
+}
 
 export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
   const [phase, setPhase] = useState<Phase>("loading");
@@ -103,15 +125,20 @@ export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
     if (Date.now() > pending.expiresAt) { setPending(null); setAnswer("That proposal expired. Please ask again."); setPhase("error"); return; }
     consumedRef.current.add(pending.token);
     if (pending.kind === "price-update") await updatePrice(pending.itemId, pending.newPrice, "owner-voice");
-    else await addItem({ name: pending.name, aliases: pending.aliases, baseUnit: pending.baseUnit, pricePerUnit: pending.pricePerUnit }, "owner-voice");
-    const text = pending.kind === "price-update" ? `${pending.itemName}'s price is saved.` : `${pending.name} was added to the catalogue.`;
+    else if (pending.kind === "item-add") await addItem({ name: pending.name, aliases: pending.aliases, baseUnit: pending.baseUnit, pricePerUnit: pending.pricePerUnit }, "owner-voice");
+    else if (pending.kind === "item-rename") await editItem(pending.itemId, { name: pending.newName });
+    else if (pending.kind === "alias-add") await addAlias(pending.itemId, pending.alias);
+    else if (pending.kind === "item-delete") await deleteItem(pending.itemId);
+    else if (pending.kind === "mandi-setup") { await db.settings.update("singleton", { mandiState: pending.state, mandiDistrict: pending.district }); await maybeRefreshMandi({ force: true }); }
+    else await dismissNudge(pending.itemId);
+    const text = doneText(pending, language);
     itemsRef.current = await db.items.toArray(); setPending(null); setAnswer(text); setPhase("answer"); speak(text); onChange();
-    await audit(heard, pending.kind === "price-update" ? "propose_price_update" : "propose_item_add", "confirmed", text, "local", new Date().toISOString().slice(0, 10));
-  }, [audit, heard, onChange, pending, speak]);
+    await audit(heard, mutationTool(pending), "confirmed", text, "local", new Date().toISOString().slice(0, 10));
+  }, [audit, heard, language, onChange, pending, speak]);
 
   const cancel = useCallback(async () => {
     if (!pending) return; const old = pending; consumedRef.current.add(old.token); setPending(null); setAnswer("No change was made."); setPhase("answer");
-    await audit(heard, old.kind === "price-update" ? "propose_price_update" : "propose_item_add", "cancelled", "No change was made.", "local");
+    await audit(heard, mutationTool(old), "cancelled", "No change was made.", "local");
   }, [audit, heard, pending]);
 
   const startVoice = useCallback(async () => {
@@ -134,6 +161,7 @@ export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
       <div className="owner-assistant-top"><div><span className="section-kicker">Voice-first owner copilot</span><h1 id="owner-assistant-title">Ask Counter Mitra</h1></div>{demoMode && <span className="assistant-demo">DEMO DATA</span>}</div>
       <p className="owner-assistant-prompt">“How much was elaichi yesterday?” · “What is the onion APMC trend?”</p>
       <div className="owner-assistant-languages" aria-label="Assistant language">{(Object.keys(labels) as OwnerLanguage[]).map((code) => <button key={code} className={language === code ? "active" : ""} onClick={() => void saveLanguage(code)}>{labels[code]}</button>)}</div>
+      <div className="owner-assistant-suggestions" aria-label="Example voice commands">{examples[language].map((example) => <button type="button" key={example} onClick={() => void ask(example)}>{example}</button>)}</div>
       <form className="owner-assistant-input" onSubmit={(event) => { event.preventDefault(); void ask(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask or type a price update…" aria-label="Owner question"/><button disabled={!input.trim() || phase === "thinking"}>Ask</button></form>
       <button className={`owner-assistant-mic ${phase === "listening" ? "listening" : ""}`} disabled={phase === "loading" || phase === "thinking"} onPointerDown={() => void startVoice()} onPointerUp={() => void stopVoice()} onPointerLeave={() => phase === "listening" && void stopVoice()}>{phase === "listening" ? "● Listening… release" : pending ? "Hold to say confirm or cancel" : "🎙 Hold to ask"}</button>
       <div className={`owner-assistant-answer ${phase === "error" ? "error" : ""}`} aria-live="polite">{heard && <small>You asked: {heard}</small>}<p>{phase === "thinking" ? "Checking your data…" : answer}</p>{source && <div className="assistant-source"><span>{source === "local" ? "SHOP DATA" : source.toUpperCase()}</span>{sourceDate && <time>{sourceDate}</time>}</div>}</div>

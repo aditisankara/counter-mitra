@@ -1,4 +1,5 @@
 import type { Item } from "../../db/types";
+import { parseVoiceItemCreation } from "../voiceCreate";
 import type { OwnerToolCall } from "./types";
 
 const numberPattern = /(?:₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?)?\s*(\d+(?:\.\d+)?)/gi;
@@ -19,9 +20,18 @@ function itemFrom(text: string, items: Item[]): string {
 }
 
 function priceParts(text: string): { quotedPrice?: number; quotedQuantity: number; quotedUnit: string } {
-  const unit = text.match(unitPattern)?.[0] ?? "kg";
+  const parsed = parseVoiceItemCreation(text);
+  const unit = text.match(unitPattern)?.[0] ?? (parsed.ok ? parsed.draft.quotedUnit : "kg");
   const values = [...text.matchAll(numberPattern)].map((match) => Number(match[1])).filter(Number.isFinite);
-  return { quotedPrice: values.length ? values[values.length - 1] : undefined, quotedQuantity: values.length > 1 ? values[0] : 1, quotedUnit: unit };
+  const quantityMatch = text.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${unitPattern.source})`, "i"));
+  const priceMatch = text.match(/(?:₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|ರೂಪಾಯಿ|रुपये?)/i);
+  const quotedQuantity = quantityMatch ? Number(quantityMatch[1]) : parsed.ok ? parsed.draft.quotedQuantity : 1;
+  const quotedPrice = priceMatch ? Number(priceMatch[1] ?? priceMatch[2]) : parsed.ok ? parsed.draft.quotedPrice : [...values].reverse().find((value) => value !== quotedQuantity) ?? values[values.length - 1];
+  return { quotedPrice, quotedQuantity, quotedUnit: unit };
+}
+
+function valueAfter(text: string, pattern: RegExp): string {
+  return text.match(pattern)?.[1]?.trim().replace(/[.?!]+$/, "") ?? "";
 }
 
 /** Fast, auditable routing for common demo phrases. Ambiguous requests go to the LLM planner. */
@@ -37,9 +47,31 @@ export function routeOwnerRequest(text: string, items: Item[]): OwnerToolCall | 
   const catalogue = /what all can i find|what.*available|catalog(?:ue)?|list.*commod|ಏನೇನು|ಯಾವ.*(?:ಲಭ್ಯ|ಸಿಗ)|ಪಟ್ಟಿ|क्या.*(?:मिल|उपलब्ध)|सूची/.test(l);
   const update = /(?:set|update|change|now|make).*(?:price|rate)|(?:price|rate).*(?:set|update|change)|ಬೆಲೆ.*(?:ಮಾಡಿ|ಬದಲ)|कीमत.*(?:कर|बदल)/.test(l);
   const add = /(?:add|new item|create item)|ಸೇರಿಸಿ|ಹೊಸ ಐಟಂ|जोड़|नया आइटम/.test(l);
+  const listShop = /(?:list|show|what.*in).*(?:inventory|catalog(?:ue)?|items)|ನನ್ನ.*(?:ಪಟ್ಟಿ|ವಸ್ತು)|सामान.*(?:दिख|सूची)/.test(l);
+  const remove = /(?:delete|remove).*(?:item|product)?|ಅಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|हटाओ|डिलीट/.test(l);
+  const rename = /rename|change.*name|ಹೆಸರು.*ಬದಲ|नाम.*बदल/.test(l);
+  const alias = /add.*alias|alias.*add|ಅಡ್ಡಹೆಸರು.*ಸೇರಿಸ|उपनाम.*जोड़/.test(l);
+  const mandiSetup = mandi && /(?:set|configure|change).*(?:state|district)|ರಾಜ್ಯ.*(?:ಹೊಂದಿಸ|ಬದಲ)|राज्य.*(?:सेट|बदल)/.test(l);
+  const dismissAlert = /(?:dismiss|clear|remove).*(?:alert|nudge)|(?:alert|nudge).*(?:dismiss|clear)|ಎಚ್ಚರಿಕೆ.*(?:ತೆಗೆ|ಅಳಿಸ)|अलर्ट.*(?:हटा|साफ)/.test(l);
+  const listAlerts = /(?:show|list|what).*(?:alerts|nudges)|(?:alerts|nudges).*(?:show|list)|ಎಚ್ಚರಿಕೆ.*(?:ತೋರಿಸ|ಪಟ್ಟಿ)|अलर्ट.*(?:दिख|सूची)/.test(l);
+  const priceQuestion = /price|rate|ಬೆಲೆ|ದರ|कीमत|भाव/.test(l);
 
   if (mandi && catalogue) return call("list_apmc_commodities", {});
-  if (add) return call("propose_item_add", { name: itemQuery, ...priceParts(q) });
+  if (!mandi && listShop) return call("list_catalogue", {});
+  if (dismissAlert) return call("propose_alert_dismiss", { itemQuery });
+  if (listAlerts) return call("list_price_alerts", {});
+  if (mandiSetup) return call("propose_mandi_setup", {
+    state: valueAfter(q, /(?:state|ರಾಜ್ಯ|राज्य)\s*(?:to|as|ಗೆ|को)?\s*([\p{L} ]+?)(?=\s+(?:district|ಜಿಲ್ಲೆ|जिला)\b|$)/iu),
+    district: valueAfter(q, /(?:district|ಜಿಲ್ಲೆ|जिला)\s*(?:to|as|ಗೆ|को)?\s*([\p{L} ]+)$/iu),
+  });
+  if (alias) return call("propose_alias_add", { itemQuery, alias: valueAfter(q, /(?:alias|ಅಡ್ಡಹೆಸರು|उपनाम)\s*(?:as|to|ಎಂದು|के रूप में)?\s*["“]?([^"”]+?)["”]?(?=\s+(?:to|for|ಗೆ|के लिए)\s|$)/iu) });
+  if (rename) return call("propose_item_rename", { itemQuery, newName: valueAfter(q, /(?:rename.*?\s+to|name\s+to|ಹೆಸರು.*?ಎಂದು|नाम.*?बदलकर)\s*([\p{L}][\p{L} ]*)$/iu) });
+  if (remove) return call("propose_item_delete", { itemQuery });
+  if (add) {
+    const parsed = parseVoiceItemCreation(q);
+    if (parsed.ok) return call("propose_item_add", { name: parsed.draft.name, aliases: parsed.draft.aliases, ...priceParts(q) });
+    return call("propose_item_add", { name: itemQuery, ...priceParts(q) });
+  }
   if (update) return call("propose_price_update", { itemQuery, ...priceParts(q) });
   if (mandi && compare) return call("compare_mandi_prices", { itemQuery });
   if ((mandi && trend) || /apmc.*trend/.test(l)) return call("analyze_mandi_price_history", { itemQuery, periodDays: 30 });
@@ -50,5 +82,6 @@ export function routeOwnerRequest(text: string, items: Item[]): OwnerToolCall | 
     return call("get_shop_price_at_date", { itemQuery, date });
   }
   if (trend) return call("analyze_shop_price_history", { itemQuery, periodDays: 30 });
+  if (priceQuestion) return call("get_shop_price_at_date", { itemQuery, date: "today" });
   return null;
 }

@@ -5,9 +5,13 @@ const money = (value: unknown) => `₹${Number(value).toLocaleString("en-IN", { 
 const n = (value: unknown) => Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 export function proposalText(p: PendingOwnerMutation, language: OwnerLanguage): string {
-  const core = p.kind === "price-update"
-    ? `${p.itemName}: ${money(p.oldPrice)} to ${money(p.newPrice)} per ${p.baseUnit}`
-    : `${p.name}: ${money(p.pricePerUnit)} per ${p.baseUnit}`;
+  const core = p.kind === "price-update" ? `${p.itemName}: ${money(p.oldPrice)} to ${money(p.newPrice)} per ${p.baseUnit}`
+    : p.kind === "item-add" ? `${p.name}: ${money(p.pricePerUnit)} per ${p.baseUnit}`
+    : p.kind === "item-rename" ? `Rename ${p.oldName} to ${p.newName}`
+    : p.kind === "alias-add" ? `Add “${p.alias}” as an alias for ${p.itemName}`
+    : p.kind === "item-delete" ? `Delete ${p.itemName} from the catalogue`
+    : p.kind === "mandi-setup" ? `Set APMC area to ${p.state}${p.district ? `, ${p.district}` : ""}`
+    : `Dismiss the price alert for ${p.itemName}`;
   if (language === "hi") return `${core}। क्या मैं इसे सेव कर दूँ?`;
   if (language === "kn") return `${core}. ಇದನ್ನು ಸೇವ್ ಮಾಡಲೇ?`;
   return `${core}. Shall I save this change?`;
@@ -34,6 +38,22 @@ function localizedError(message: string, language: OwnerLanguage): string {
 export function fallbackAnswer(call: OwnerToolCall, result: OwnerToolResult, language: OwnerLanguage = "en"): string {
   if (!result.ok) return localizedError(result.error ?? "I could not answer that from the available data.", language);
   const d = result.data;
+  if (call.name === "list_catalogue") {
+    const rows = d.catalogue as { name: string; pricePerUnit: number; baseUnit: string }[];
+    const summary = rows.slice(0, 12).map((item) => `${item.name} ${money(item.pricePerUnit)}/${item.baseUnit}`).join(", ");
+    const more = rows.length > 12 ? `, plus ${rows.length - 12} more` : "";
+    if (language === "hi") return `आपकी सूची में ${d.count} वस्तुएँ हैं: ${summary}${more}।`;
+    if (language === "kn") return `ನಿಮ್ಮ ಪಟ್ಟಿಯಲ್ಲಿ ${d.count} ವಸ್ತುಗಳಿವೆ: ${summary}${more}.`;
+    return `Your catalogue has ${d.count} items: ${summary}${more}.`;
+  }
+  if (call.name === "list_price_alerts") {
+    const alerts = d.alerts as { itemName: string; pctUp: number }[];
+    if (!alerts.length) return language === "kn" ? "ಈಗ ಯಾವುದೇ ಬೆಲೆ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ." : language === "hi" ? "अभी कोई भाव अलर्ट नहीं है।" : "There are no price alerts right now.";
+    const summary = alerts.map((alert) => `${alert.itemName} ${n(alert.pctUp)}%`).join(", ");
+    if (language === "kn") return `${d.count} ಬೆಲೆ ಎಚ್ಚರಿಕೆಗಳಿವೆ: ${summary}.`;
+    if (language === "hi") return `${d.count} भाव अलर्ट हैं: ${summary}।`;
+    return `${d.count} price alerts need review: ${summary}.`;
+  }
   if (call.name === "list_apmc_commodities") {
     const names = (d.catalogueItems as string[]).join(", ");
     if (language === "hi") return `APMC में अभी ये ${d.count} श्रेणियाँ मैप की गई हैं: ${names}। आज की उपलब्धता राज्य और तारीख पर निर्भर करती है।`;

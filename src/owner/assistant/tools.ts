@@ -4,6 +4,7 @@ import { universalPack } from "../../lang";
 import { COMMODITY_BY_ITEM, commodityForItem } from "../../mandi/commodities";
 import {
   getBuyTiming,
+  getNudges,
   maybeRefreshMandi,
   seedMandiHistoryIfEmpty,
 } from "../../mandi/mandiData";
@@ -147,6 +148,24 @@ export async function executeOwnerTool(
     return { result: { ok: true, source: "local", sourceDate: null, data: { commodities, catalogueItems, count: commodities.length, note: "Availability in today's feed varies by state, district, and date." } } };
   }
 
+  if (call.name === "list_catalogue") {
+    const catalogue = [...items].sort((a, b) => a.name.localeCompare(b.name)).map((item) => ({ name: item.name, pricePerUnit: item.pricePerUnit, baseUnit: item.baseUnit }));
+    return { result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { count: catalogue.length, catalogue } } };
+  }
+
+  if (call.name === "list_price_alerts") {
+    const alerts = await getNudges();
+    return { result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { count: alerts.length, alerts } } };
+  }
+
+  if (call.name === "propose_mandi_setup") {
+    const state = textArg(call.arguments, "state");
+    const district = textArg(call.arguments, "district");
+    if (!state) return { result: fail("Tell me the state for APMC setup. The district is optional.") };
+    const pending: PendingOwnerMutation = { token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "mandi-setup", state, district };
+    return { pending, result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { proposal: pending } } };
+  }
+
   if (call.name === "propose_item_add") {
     const duplicate = resolveItem(query, items).item;
     if (duplicate) return { result: fail(`“${duplicate.name}” already exists. Update it instead.`, { duplicateItemId: duplicate.id }) };
@@ -159,7 +178,7 @@ export async function executeOwnerTool(
     if (pricePerUnit == null) return { result: fail("I need a valid quantity and price.") };
     const pending: PendingOwnerMutation = {
       token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "item-add",
-      name: query, aliases: [], baseUnit, pricePerUnit,
+      name: query, aliases: Array.isArray(call.arguments.aliases) ? call.arguments.aliases.filter((alias): alias is string => typeof alias === "string") : [], baseUnit, pricePerUnit,
       quotedPrice, quotedQuantity, quotedUnit: unit,
     };
     return {
@@ -178,6 +197,32 @@ export async function executeOwnerTool(
     };
   }
   const item = resolved.item;
+
+  if (call.name === "propose_alert_dismiss") {
+    const pending: PendingOwnerMutation = { token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "alert-dismiss", itemId: item.id as number, itemName: item.name };
+    return { pending, result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { proposal: pending } } };
+  }
+
+  if (call.name === "propose_item_rename") {
+    const newName = textArg(call.arguments, "newName");
+    if (!newName) return { result: fail("Tell me the new item name.") };
+    if (items.some((candidate) => candidate.id !== item.id && candidate.name.toLocaleLowerCase() === newName.toLocaleLowerCase())) return { result: fail(`“${newName}” already exists in the catalogue.`) };
+    const pending: PendingOwnerMutation = { token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "item-rename", itemId: item.id as number, oldName: item.name, newName };
+    return { pending, result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { proposal: pending } } };
+  }
+
+  if (call.name === "propose_alias_add") {
+    const alias = textArg(call.arguments, "alias");
+    if (!alias) return { result: fail("Tell me the alias to add.") };
+    if ([item.name, ...item.aliases].some((term) => term.toLocaleLowerCase() === alias.toLocaleLowerCase())) return { result: fail(`“${alias}” is already known for ${item.name}.`) };
+    const pending: PendingOwnerMutation = { token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "alias-add", itemId: item.id as number, itemName: item.name, alias };
+    return { pending, result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { proposal: pending } } };
+  }
+
+  if (call.name === "propose_item_delete") {
+    const pending: PendingOwnerMutation = { token: mutationToken(), expiresAt: Date.now() + 60_000, kind: "item-delete", itemId: item.id as number, itemName: item.name };
+    return { pending, result: { ok: true, source: "local", sourceDate: dateKey(Date.now()), data: { proposal: pending, destructive: true } } };
+  }
 
   if (call.name === "propose_price_update") {
     const unit = normalizeUnit(textArg(call.arguments, "quotedUnit") || item.baseUnit);

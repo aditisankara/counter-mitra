@@ -516,6 +516,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .owner-assistant-languages { display: flex; gap: 6px; margin-bottom: 10px; }
 .owner-assistant-languages button { min-height: 34px; padding: 6px 10px; color: #d8eee2; background: transparent; border-color: #618e79; }
 .owner-assistant-languages button.active { color: #102b21; background: #a9eac3; border-color: #a9eac3; }
+.owner-assistant-suggestions { display: flex; gap: 7px; overflow-x: auto; margin: 0 0 10px; padding-bottom: 3px; scrollbar-width: thin; }
+.owner-assistant-suggestions button { flex: 0 0 auto; min-height: 34px; max-width: 230px; padding: 7px 10px; color: #e8f8ef; background: rgba(255,255,255,.08); border-color: #56856f; font-size: 12px; text-align: left; }
 .owner-assistant-input { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .owner-assistant-input input { min-width: 0; padding: 13px 14px; border: 1px solid #6e9886; border-radius: 12px; color: #10271f; background: #f5fbf7; font-size: 16px; }
 .owner-assistant-input button { background: #a9eac3; color: #102b21; border: 0; font-weight: 800; }
