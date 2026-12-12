@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
 import type { Item, OwnerLanguage } from "../../db/types";
+import Icon from "../../components/Icon";
+import { rupees } from "../../items/search";
 import { makeAdapter, type RecognitionAdapter, type RecognitionController } from "../../recognition";
 import { Narrator } from "../../speech/narrator";
 import { Speaker } from "../../speech/speak";
@@ -20,19 +22,34 @@ const clarification: Record<OwnerLanguage, string> = {
   kn: "ವಸ್ತುವಿನ ಹೆಸರು ಹೇಳಿ ಅಂಗಡಿ ಬೆಲೆ, APMC ಬೆಲೆ, ಪ್ರವೃತ್ತಿ, ಹೋಲಿಕೆ ಅಥವಾ ಖರೀದಿ ಸೂಚನೆ ಕೇಳಿ.",
 };
 
+const SOURCE: Record<string, string> = { local: "From your shop prices", live: "Live mandi rates", cached: "Saved mandi rates", demo: "Demo data" };
+
+/** Show ISO dates the way people write them (spoken text is unchanged). */
+const readable = (text: string) => text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (iso) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
+
 function isConfirm(text: string): boolean { return /\b(?:yes|confirm|save|haan|han|haudu)\b|हाँ|हां|कर दो|ಹೌದು|ಉಳಿಸಿ|ಮಾಡಿ/i.test(text); }
 function isCancel(text: string): boolean { return /\b(?:no|cancel|stop|nahi|beda)\b|नहीं|ಬೇಡ/i.test(text); }
 
-export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
+/**
+ * The hero of owner mode: one button to ask or change a price, with the answer
+ * in the same place. `version` changes whenever shop data or settings change
+ * elsewhere, so the assistant re-reads them. When the hero scrolls out of view a
+ * small copy of the button stays at the bottom of the screen.
+ */
+export default function OwnerAssistant({ version, visible, onChange }: { version: number; visible: boolean; onChange: () => void }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [language, setLanguage] = useState<OwnerLanguage>("en");
   const [demoMode, setDemoMode] = useState(false);
   const [input, setInput] = useState("");
   const [heard, setHeard] = useState("");
-  const [answer, setAnswer] = useState("Ask about your prices, APMC trends, or say a price change.");
+  const [answer, setAnswer] = useState("");
   const [source, setSource] = useState<string | null>(null);
   const [sourceDate, setSourceDate] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingOwnerMutation | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [offscreen, setOffscreen] = useState(false);
+  const heroRef = useRef<HTMLElement | null>(null);
   const itemsRef = useRef<Item[]>([]);
   const turnsRef = useRef<OwnerAssistantTurn[]>([]);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
@@ -54,6 +71,25 @@ export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
       narratorRef.current = narrator; await narrator.init(); setPhase("idle");
     })();
     return () => { controllerRef.current?.cancel(); narratorRef.current?.cancel(); };
+  }, []);
+
+  // Pick up edits made elsewhere in owner mode (items, language, demo data).
+  useEffect(() => {
+    if (version === 0) return;
+    void (async () => {
+      const [settings, items] = await Promise.all([getSettings(), db.items.toArray()]);
+      itemsRef.current = items;
+      setLanguage(settings.ownerLanguage ?? "en");
+      setDemoMode(settings.ownerDemoMode ?? false);
+    })();
+  }, [version]);
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(([entry]) => setOffscreen(!entry.isIntersecting), { rootMargin: "-80px 0px 0px 0px" });
+    seen.observe(el);
+    return () => seen.disconnect();
   }, []);
 
   const audit = useCallback(async (transcript: string, tool: string | null, status: "answered" | "clarification" | "proposed" | "confirmed" | "cancelled" | "error", resultAnswer: string, resultSource = "none", date: string | null = null) => {
@@ -117,28 +153,97 @@ export default function OwnerAssistant({ onChange }: { onChange: () => void }) {
   const startVoice = useCallback(async () => {
     if (!adapterRef.current || phase === "thinking") return;
     const controller = adapterRef.current.create(); controllerRef.current = controller;
-    try { await controller.start({ languages: locales[language] }); setPhase("listening"); }
+    try {
+      await controller.start({ languages: locales[language] });
+      // Released before the mic opened (a quick tap): don't get stuck listening.
+      if (controllerRef.current !== controller) { controller.cancel(); setAnswer("Nothing was heard. Hold and try again."); setPhase(pending ? "confirm" : "error"); return; }
+      setPhase("listening");
+    }
     catch (error) { setAnswer(String(error)); setPhase("error"); }
-  }, [language, phase]);
+  }, [language, pending, phase]);
   const stopVoice = useCallback(async () => {
     const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking");
-    try { const result = await controller.stop(); const text = result.transcript.trim(); if (pending && isConfirm(text)) await confirm(); else if (pending && isCancel(text)) await cancel(); else await ask(text); }
+    try { const result = await controller.stop(); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer("Nothing was heard. Hold and try again."); setPhase(pending ? "confirm" : "error"); } else if (pending && isConfirm(text)) await confirm(); else if (pending && isCancel(text)) await cancel(); else await ask(text); }
     catch (error) { setAnswer(`Speech recognition failed: ${String(error)}`); setPhase("error"); }
   }, [ask, cancel, confirm, pending]);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };
-  const toggleDemo = async () => { const next = !demoMode; setDemoMode(next); await db.settings.update("singleton", { ownerDemoMode: next }); };
+  const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPhase("idle"); };
+  const release = () => {
+    if (!controllerRef.current) return;
+    void stopVoice();
+    // Asked from further down the page: bring the answer into view.
+    if (offscreen) window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const listening = phase === "listening";
+  // Once there is a reply on screen it stays put while listening, so the button
+  // never moves under the thumb.
+  const resting = !answer && !heard && !pending;
+  const mic = (extra: string) => (
+    <button
+      className={`mic ${extra}${listening ? " live" : ""}${phase === "thinking" ? " busy" : ""}`}
+      aria-label={listening ? "Listening. Release when done" : pending ? "Hold and say yes or no" : "Hold to ask, or change a price"}
+      disabled={phase === "loading" || phase === "thinking"}
+      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void startVoice(); }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <Icon name="mic" />
+    </button>
+  );
 
   return (
-    <section className="owner-assistant" aria-labelledby="owner-assistant-title">
-      <div className="owner-assistant-top"><div><span className="section-kicker">Voice-first owner copilot</span><h1 id="owner-assistant-title">Ask Counter Mitra</h1></div>{demoMode && <span className="assistant-demo">DEMO DATA</span>}</div>
-      <p className="owner-assistant-prompt">“How much was elaichi yesterday?” · “What is the onion APMC trend?”</p>
-      <div className="owner-assistant-languages" aria-label="Assistant language">{(Object.keys(labels) as OwnerLanguage[]).map((code) => <button key={code} className={language === code ? "active" : ""} onClick={() => void saveLanguage(code)}>{labels[code]}</button>)}</div>
-      <form className="owner-assistant-input" onSubmit={(event) => { event.preventDefault(); void ask(input); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask or type a price update…" aria-label="Owner question"/><button disabled={!input.trim() || phase === "thinking"}>Ask</button></form>
-      <button className={`owner-assistant-mic ${phase === "listening" ? "listening" : ""}`} disabled={phase === "loading" || phase === "thinking"} onPointerDown={() => void startVoice()} onPointerUp={() => void stopVoice()} onPointerLeave={() => phase === "listening" && void stopVoice()}>{phase === "listening" ? "● Listening… release" : pending ? "Hold to say confirm or cancel" : "🎙 Hold to ask"}</button>
-      <div className={`owner-assistant-answer ${phase === "error" ? "error" : ""}`} aria-live="polite">{heard && <small>You asked: {heard}</small>}<p>{phase === "thinking" ? "Checking your data…" : answer}</p>{source && <div className="assistant-source"><span>{source === "local" ? "SHOP DATA" : source.toUpperCase()}</span>{sourceDate && <time>{sourceDate}</time>}</div>}</div>
-      {pending && <div className="owner-assistant-confirm"><button className="primary" onClick={() => void confirm()}>Confirm & save</button><button onClick={() => void cancel()}>Cancel</button><small>No data changes until you confirm.</small></div>}
-      <details className="assistant-options"><summary>Data options</summary><label><input type="checkbox" checked={demoMode} onChange={() => void toggleDemo()}/> Use labelled demo data when live history is unavailable</label><button type="button" onClick={() => { turnsRef.current = []; setHeard(""); setAnswer("Conversation cleared. Ask a new question."); }}>Clear conversation</button></details>
+    <section className={`hero${resting ? "" : " replied"}`} ref={heroRef} aria-label="Voice assistant">
+      {!resting && (
+        <div className="hero-reply" aria-live="polite">
+          {pending ? (
+            <>
+              <p className="hero-asked">{pending.kind === "price-update" ? pending.itemName : `New item: ${pending.name}`}</p>
+              <p className="hero-change">
+                {pending.kind === "price-update" && <s>{rupees(pending.oldPrice)}</s>}
+                {rupees(pending.kind === "price-update" ? pending.newPrice : pending.pricePerUnit)}<small>/{pending.baseUnit}</small>
+              </p>
+              <div className="actions">
+                <button className="primary" disabled={phase === "thinking"} onClick={() => void confirm()}>Save</button>
+                <button disabled={phase === "thinking"} onClick={() => void cancel()}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            <>
+              {heard && <p className="hero-asked">{heard}</p>}
+              <p className={`hero-answer${answer.length > 90 && phase !== "thinking" ? " long" : ""}`}>{phase === "thinking" ? "Checking…" : readable(answer)}</p>
+              {phase !== "thinking" && source && source !== "none" && (
+                <p className="hero-source">{SOURCE[source] ?? source}{sourceDate && `, ${readable(sourceDate)}`}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {mic(resting ? "medium" : "small")}
+
+      {resting && <p className="hero-title">{listening ? "Listening…" : phase === "loading" ? "Loading…" : "Ask, or change a price"}</p>}
+      {listening ? <p className="hero-source">{resting ? "Release when done" : "Listening… release when done"}</p>
+        : pending ? <p className="hero-source">Or hold and say yes</p>
+        : typing ? (
+          <form className="hero-form" onSubmit={(event) => { event.preventDefault(); if (input.trim()) void ask(input); }}>
+            <input autoFocus value={input} onChange={(event) => setInput(event.target.value)} placeholder="Onion price yesterday" aria-label="Type a question or price change" />
+            <button className="primary" disabled={!input.trim() || phase === "thinking"}>Ask</button>
+          </form>
+        ) : null}
+      {!listening && !pending && (
+        <div className="hero-links">
+          <button onClick={() => setTyping((on) => !on)}>{typing ? "Speak instead" : "Type instead"}</button>
+          <select value={language} aria-label="Assistant language" onChange={(event) => { void saveLanguage(event.target.value as OwnerLanguage); onChange(); }}>
+            {(Object.keys(labels) as OwnerLanguage[]).map((code) => <option key={code} value={code}>{labels[code]}</option>)}
+          </select>
+          {!resting && phase !== "thinking" && <button onClick={clear}>Clear</button>}
+        </div>
+      )}
+      {demoMode && <p className="hero-source">Demo market data is on</p>}
+      {visible && offscreen && <div className="mic-float">{mic("tiny")}</div>}
     </section>
   );
 }

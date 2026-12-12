@@ -1,0 +1,38 @@
+import { useMemo, useState } from "react";
+import Icon from "../components/Icon";
+import type { Item } from "../db/types";
+import { localName, rupees, searchItems } from "./search";
+
+/** Search box + plain list of items. Used by the counter and by owner mode. */
+export default function ItemSearchList({ items, onPick }: { items: Item[]; onPick: (item: Item) => void }) {
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => searchItems(items, query), [items, query]);
+  return (
+    <>
+      <div className="search" role="search">
+        <Icon name="search" />
+        <input
+          type="text" enterKeyHint="search" value={query} placeholder="Search items" aria-label="Search items"
+          autoComplete="off" autoCorrect="off" spellCheck={false}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <button className="icon-btn" aria-label="Clear search" onClick={() => setQuery("")}><Icon name="close" /></button>
+        )}
+      </div>
+      {query.trim() !== "" && (
+        <p className="search-count" aria-live="polite">
+          {shown.length === 0 ? `No items match “${query.trim()}”.` : `${shown.length} found`}
+        </p>
+      )}
+      <div className="item-list">
+        {shown.map((it) => (
+          <button key={it.id} className="item-row" onClick={() => onPick(it)}>
+            <span className="item-name">{it.name}{localName(it) && <small>{localName(it)}</small>}</span>
+            <span className="item-price">{rupees(it.pricePerUnit)}<small>/{it.baseUnit}</small></span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

@@ -1,173 +1,198 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import Icon from "../components/Icon";
+import PageHead from "../components/PageHead";
 import { db, getSettings } from "../db/db";
+import type { Item, OwnerLanguage, Settings } from "../db/types";
+import ItemSearchList from "../items/ItemSearchList";
 import { listPacks } from "../lang";
+import { getNudges } from "../mandi/mandiData";
 import { ownerTour, Tour, useTour } from "../tour";
+import OwnerAssistant from "./assistant/OwnerAssistant";
+import { PinSetup } from "./PinPad";
 import DataIO from "./sections/DataIO";
-import ListEditor from "./sections/ListEditor";
+import { AddItemPage, EditItemPage } from "./sections/ItemPages";
 import MandiNudges from "./sections/MandiNudges";
 import MissingItems from "./sections/MissingItems";
 import PriceHistory from "./sections/PriceHistory";
-import VoiceUpdate from "./sections/VoiceUpdate";
-import { PinSetup } from "./PinPad";
-import OwnerAssistant from "./assistant/OwnerAssistant";
 
-type SectionKey = "prices" | "alerts" | "settings";
-type SettingsPage = "menu" | "backup" | "history" | "pin";
+type Page =
+  | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" }
+  | { name: "item"; id: number; from: "home" | "review" };
 
-export default function OwnerDashboard({
-  lock,
-  touch,
-  changePin,
-}: {
+const HOME: Page = { name: "home" };
+
+/**
+ * Owner mode is one page: the voice assistant on top, then what needs a look,
+ * then search and the item list. Everything else is one tap away and comes back
+ * to the same scroll position.
+ */
+export default function OwnerDashboard({ lock, exit, touch, changePin }: {
   lock: () => void;
+  exit: () => void;
   touch: () => void;
   changePin: (pin: string) => Promise<void>;
 }) {
-  const [section, setSection] = useState<SectionKey>("prices");
+  const [page, setPage] = useState<Page>(HOME);
+  const [version, setVersion] = useState(0);
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [missingCount, setMissingCount] = useState(0);
+  const homeScroll = useRef(0);
   const tour = useTour({ steps: ownerTour, seenKey: "ownerTourSeenAt", autoStart: true });
-  const tabs: { key: SectionKey; label: string }[] = [
-    { key: "prices", label: "Prices" },
-    { key: "alerts", label: "Alerts" },
-    { key: "settings", label: "Settings" },
-  ];
+
+  const changed = useCallback(() => { touch(); setVersion((v) => v + 1); }, [touch]);
 
   useEffect(() => {
-    const target = tour.step?.target;
-    if (target === "prices" || target === "alerts" || target === "settings") setSection(target);
-  }, [tour.step]);
+    let alive = true;
+    void (async () => {
+      const [all, nudges, missing] = await Promise.all([db.items.orderBy("name").toArray(), getNudges(), db.missing.count()]);
+      if (!alive) return;
+      setItems(all); setReviewCount(nudges.length); setMissingCount(missing);
+    })();
+    return () => { alive = false; };
+  }, [version]);
+
+  const go = (next: Page) => {
+    if (page.name === "home") homeScroll.current = window.scrollY;
+    setPage(next);
+  };
+  useLayoutEffect(() => { window.scrollTo(0, page.name === "home" ? homeScroll.current : 0); }, [page]);
+
+  const home = page.name === "home";
+  const toHome = () => go(HOME);
+  const toSettings = () => go({ name: "settings" });
 
   return (
     <div className="owner" onPointerDown={touch} onKeyDown={touch}>
-      <header className="owner-bar">
-        <div><span className="owner-eyebrow">Counter Mitra</span><strong>Owner</strong></div>
-        <button className="owner-lock" onClick={lock}>🔒 Lock</button>
-      </header>
-      <OwnerAssistant onChange={touch} />
-      <nav className="owner-tabs" aria-label="Owner sections">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            data-tour={tab.key}
-            className={section === tab.key ? "active" : ""}
-            onClick={() => setSection(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-      <main className="owner-body">
-        {section === "prices" && <PricesPillar onChange={touch} />}
-        {section === "alerts" && <MandiNudges onChange={touch} onReviewPrice={() => setSection("prices")} />}
-        {section === "settings" && (
-          <SettingsPillar onChange={touch} onChangePin={changePin} onReplayTour={tour.replay} />
-        )}
-      </main>
+      {/* Home stays mounted so the conversation, search and scroll survive. */}
+      <div hidden={!home}>
+        <header className="owner-head">
+          <button className="icon-btn" aria-label="Back to counter" onClick={exit}><Icon name="back" /></button>
+          <h1>Owner</h1>
+          <button className="icon-btn" data-tour="settings" aria-label="Settings" onClick={toSettings}><Icon name="settings" /></button>
+          <button className="icon-btn" aria-label="Lock" onClick={lock}><Icon name="lock" /></button>
+        </header>
+        <OwnerAssistant version={version} visible={home} onChange={changed} />
+
+        <main className="owner-body">
+          <nav className="rows" data-tour="alerts">
+            <Row title="Prices to review" count={reviewCount} onClick={() => go({ name: "review" })} />
+            <Row title="Asked for, not on your list" count={missingCount} onClick={() => go({ name: "missing" })} />
+          </nav>
+          <div className="section-head" data-tour="prices">
+            <h2>Items {items && <span>{items.length}</span>}</h2>
+            <button className="text-btn" onClick={() => go({ name: "add" })}>Add item</button>
+          </div>
+          {items && (items.length > 0
+            ? <ItemSearchList items={items} onPick={(it) => go({ name: "item", id: it.id as number, from: "home" })} />
+            : <p className="muted">Your list is empty. Add your first item to start answering prices.</p>)}
+        </main>
+      </div>
+
+      {page.name === "review" && (
+        <Sub title="Prices to review" onBack={toHome}>
+          <MandiNudges onChange={changed} onReviewPrice={(id) => go({ name: "item", id, from: "review" })} />
+        </Sub>
+      )}
+      {page.name === "missing" && <Sub title="Not on your list" onBack={toHome}><MissingItems onChange={changed} /></Sub>}
+      {page.name === "item" && (
+        <EditItemPage key={page.id} id={page.id} onBack={() => go({ name: page.from })} onSaved={() => { changed(); go({ name: page.from }); }} />
+      )}
+      {page.name === "add" && <AddItemPage onBack={toHome} onChange={changed} onSaved={() => { changed(); toHome(); }} />}
+      {page.name === "settings" && (
+        <Sub title="Settings" onBack={toHome}>
+          <SettingsPage
+            open={(name) => go({ name })}
+            onChange={changed}
+            onReplayTour={() => { homeScroll.current = 0; toHome(); tour.replay(); }}
+          />
+        </Sub>
+      )}
+      {page.name === "backup" && <Sub title="Backup and restore" onBack={toSettings}><DataIO onChange={changed} /></Sub>}
+      {page.name === "history" && <Sub title="Price history" onBack={toSettings}><PriceHistory /></Sub>}
+      {page.name === "pin" && (
+        <Sub title="Change PIN" onBack={toSettings}>
+          <PinSetup firstTitle="Enter a new PIN" onSet={async (pin) => { await changePin(pin); toSettings(); }} />
+        </Sub>
+      )}
       <Tour api={tour} />
     </div>
   );
 }
 
-function PricesPillar({ onChange }: { onChange: () => void }) {
+function Sub({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  return <div className="page"><PageHead title={title} onBack={onBack} />{children}</div>;
+}
+
+function Row({ title, count = 0, onClick }: { title: string; count?: number; onClick: () => void }) {
   return (
-    <div className="owner-stack">
-      <section className="card owner-missing-card">
-        <span className="section-kicker">Needs attention</span>
-        <h2>Heard but not known</h2>
-        <MissingItems onChange={onChange} />
-      </section>
-      <section className="owner-price-list">
-        <span className="section-kicker">Your catalogue</span>
-        <h2>Prices</h2>
-        <ListEditor onChange={onChange} />
-      </section>
-      <details className="card owner-disclosure">
-        <summary>Add or update by voice</summary>
-        <p className="muted">Review what was heard before saving. Typed add is always available above.</p>
-        <VoiceUpdate onChange={onChange} />
-      </details>
-    </div>
+    <button className="row" onClick={onClick}>
+      <span>{title}</span>
+      {count > 0 && <b>{count}</b>}
+      <Icon name="next" />
+    </button>
   );
 }
 
-function SettingsPillar({
-  onChange,
-  onChangePin,
-  onReplayTour,
-}: {
+function SettingsPage({ open, onChange, onReplayTour }: {
+  open: (page: "backup" | "history" | "pin") => void;
   onChange: () => void;
-  onChangePin: (pin: string) => Promise<void>;
   onReplayTour: () => void;
 }) {
-  const [page, setPage] = useState<SettingsPage>("menu");
-  if (page === "backup") return <SettingsDetail title="Backup & restore" onBack={() => setPage("menu")}><DataIO onChange={onChange} /></SettingsDetail>;
-  if (page === "history") return <SettingsDetail title="Price history" onBack={() => setPage("menu")}><PriceHistory /></SettingsDetail>;
-  if (page === "pin") {
-    return (
-      <SettingsDetail title="Change PIN" onBack={() => setPage("menu")}>
-        <PinSetup firstTitle="Enter a new PIN" onSet={async (pin) => { await onChangePin(pin); setPage("menu"); }} />
-      </SettingsDetail>
-    );
-  }
-  return (
-    <div className="settings-pillar">
-      <ReplyLanguageHero />
-      <LanguagePackPicker />
-      <div className="settings-list">
-        <SettingsRow title="Change PIN" detail="Choose a new owner PIN" onClick={() => setPage("pin")} />
-        <SettingsRow title="Backup & restore" detail="Export, import, or reset your catalogue" onClick={() => setPage("backup")} />
-        <SettingsRow title="Price history" detail="See recent catalogue price changes" onClick={() => setPage("history")} />
-        <SettingsRow title="Show me how" detail="Replay the owner walk-through" onClick={onReplayTour} />
-      </div>
-    </div>
-  );
-}
+  const [s, setS] = useState<Settings | null>(null);
+  useEffect(() => { void getSettings().then(setS); }, []);
+  if (!s) return <p className="muted">Loading…</p>;
 
-function SettingsDetail({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  return <div className="settings-detail"><button className="settings-back" onClick={onBack}>← Settings</button><h2>{title}</h2>{children}</div>;
-}
-
-function SettingsRow({ title, detail, onClick }: { title: string; detail: string; onClick: () => void }) {
-  return <button className="settings-row" onClick={onClick}><span><strong>{title}</strong><small>{detail}</small></span><span aria-hidden="true">›</span></button>;
-}
-
-function ReplyLanguageHero() {
-  const [value, setValue] = useState<"auto" | "en" | "hi" | "kn" | null>(null);
-  useEffect(() => { void getSettings().then((settings) => setValue(settings.replyLanguage ?? "auto")); }, []);
-  if (value == null) return <div className="card">Loading language settings…</div>;
-  const save = async (next: "auto" | "en" | "hi" | "kn") => {
-    setValue(next);
-    await db.settings.update("singleton", { replyLanguage: next });
+  const save = async (patch: Partial<Settings>) => {
+    setS({ ...s, ...patch });
+    await db.settings.update("singleton", patch);
+    onChange();
   };
-  return (
-    <section className="reply-language-hero">
-      <div className="reply-language-copy">
-        <span className="section-kicker">Spoken answers</span>
-        <h2>Answer in the asking language</h2>
-        <p>When enabled, Counter Mitra replies in the language it hears.</p>
-      </div>
-      <button type="button" role="switch" aria-checked={value === "auto"} className={`language-switch ${value === "auto" ? "on" : ""}`} onClick={() => void save(value === "auto" ? "en" : "auto")}><span /></button>
-      <div className="language-chips" aria-label="Fixed reply language">
-        {([ ["en", "English"], ["hi", "हिंदी"], ["kn", "ಕನ್ನಡ"] ] as const).map(([code, label]) => (
-          <button key={code} className={value === code ? "active" : ""} onClick={() => void save(code)}>{label}</button>
-        ))}
-      </div>
-      <p className="muted language-help">Choose a fixed reply language, or enable automatic replies with the switch.</p>
-    </section>
-  );
-}
 
-function LanguagePackPicker() {
-  const [packId, setPackId] = useState<string | null>(null);
-  useEffect(() => { void getSettings().then((settings) => setPackId(settings.langPackId)); }, []);
-  if (packId == null) return null;
   return (
-    <section className="card language-pack-setting">
-      <label>Recognition language pack
-        <select value={packId} onChange={async (event) => { const next = event.target.value; setPackId(next); await db.settings.update("singleton", { langPackId: next }); }}>
-          {listPacks().map((pack) => <option key={pack.id} value={pack.id}>{pack.label}</option>)}
-        </select>
-      </label>
-      <p className="muted">Reopen Counter after changing this setting.</p>
-    </section>
+    <>
+      <h2 className="group">Language</h2>
+      <div className="rows">
+        <label className="row">
+          <span>Counter replies in</span>
+          <select value={s.replyLanguage ?? "auto"} onChange={(e) => void save({ replyLanguage: e.target.value as Settings["replyLanguage"] })}>
+            <option value="auto">Same as asked</option>
+            <option value="en">English</option>
+            <option value="hi">हिंदी</option>
+            <option value="kn">ಕನ್ನಡ</option>
+          </select>
+        </label>
+        <label className="row">
+          <span>Assistant speaks</span>
+          <select value={s.ownerLanguage ?? "en"} onChange={(e) => void save({ ownerLanguage: e.target.value as OwnerLanguage })}>
+            <option value="en">English</option>
+            <option value="hi">हिंदी</option>
+            <option value="kn">ಕನ್ನಡ</option>
+          </select>
+        </label>
+        <label className="row">
+          <span>Recognition</span>
+          <select value={s.langPackId} onChange={(e) => void save({ langPackId: e.target.value })}>
+            {listPacks().map((pack) => <option key={pack.id} value={pack.id}>{pack.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      <h2 className="group">Shop data</h2>
+      <div className="rows">
+        <Row title="Price history" onClick={() => open("history")} />
+        <Row title="Backup and restore" onClick={() => open("backup")} />
+        <label className="row">
+          <span>Demo market data<small>Used when live mandi history is missing</small></span>
+          <input type="checkbox" role="switch" className="switch" checked={s.ownerDemoMode ?? false} onChange={(e) => void save({ ownerDemoMode: e.target.checked })} />
+        </label>
+      </div>
+
+      <h2 className="group">Help and security</h2>
+      <div className="rows">
+        <Row title="Change PIN" onClick={() => open("pin")} />
+        <Row title="Show me how" onClick={onReplayTour} />
+      </div>
+    </>
   );
 }

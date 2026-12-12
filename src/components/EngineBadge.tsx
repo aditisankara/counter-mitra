@@ -8,10 +8,9 @@ const STT_LABEL: Record<string, string> = {
   "wispr-rest": "Wispr",
   mock: "Mock",
 };
-const CLOUD = new Set(["sarvam", "wispr-rest"]);
 
 /**
- * Tiny corner badge showing which engines are actually in play. STT reflects the
+ * One quiet line (in the counter's More sheet) showing which engines are actually in play. STT reflects the
  * resolved adapter (configured, or the Web Speech fallback). TTS shows "Sarvam"
  * when Sarvam TTS is configured (real regional voice), else the device voice.
  */
@@ -42,17 +41,8 @@ export default function EngineBadge() {
   }, []);
 
   return (
-    <div className="engine-badge" title="Which engines are active">
-      <span className="eb-item">
-        <i className={`eb-dot ${stt && CLOUD.has(stt) ? "cloud" : "device"}`} />
-        <span className="eb-k">STT</span>
-        {stt ? STT_LABEL[stt] ?? stt : "…"}
-      </span>
-      <span className="eb-item">
-        <i className={`eb-dot ${tts === "Sarvam" ? "cloud" : "device"}`} />
-        <span className="eb-k">TTS</span>
-        {tts ?? "…"}
-      </span>
-    </div>
+    <p className="engine-line">
+      Voice: {stt ? STT_LABEL[stt] ?? stt : "…"} · Reply: {tts ?? "…"}
+    </p>
   );
 }

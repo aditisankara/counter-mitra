@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import PageHead from "../components/PageHead";
 import { getSettings } from "../db/db";
 import { getPack } from "../lang";
 import { makeAdapter } from "../recognition";
@@ -74,16 +75,13 @@ export default function SetupCheck({ onBack }: { onBack: () => void }) {
   );
 
   return (
-    <div className="setup">
-      <div className="tapgrid-head">
-        <button className="back" onClick={onBack}>← Back</button>
-        <span>Setup check</span>
-      </div>
+    <div className="page">
+      <PageHead title="Check mic and speaker" onBack={onBack} />
       <p className="muted">Test the microphone, speech engine, and speaker.</p>
       {row("Microphone", check.mic, notes.mic)}
       {row("Recognition engine", check.recognition, notes.recognition)}
       {row("Speaker (text-to-speech)", check.speech, notes.speech)}
-      <button className="secondary big-action" onClick={run}>
+      <button className="primary wide-btn" onClick={run}>
         Run checks
       </button>
     </div>

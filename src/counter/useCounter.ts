@@ -45,13 +45,15 @@ export interface CounterApi {
   online: boolean;
   engineLabel: string;
   errorText: string | null;
+  /** The items on offer only sound like what was said (hide prices, offer "none"). */
+  unsure: boolean;
   start: () => Promise<void>;
   stop: () => Promise<void>;
   pick: (item: Item) => Promise<void>;
   tap: (item: Item) => Promise<void>;
-  /** Accept an LLM-suggested item (phase "suggest"). */
+  /** Accept a suggested item (phase "suggest"). */
   confirmSuggestion: () => Promise<void>;
-  /** Reject the suggestion -> unknown. */
+  /** Reject the suggestion(s) -> unknown, saved for the owner. */
   rejectSuggestion: () => Promise<void>;
   reset: () => void;
 }
@@ -67,6 +69,7 @@ export function useCounter(): CounterApi {
   );
   const [engineLabel, setEngineLabel] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false);
 
   const packRef = useRef<LangPack | null>(null);
   const ctxRef = useRef<ParseContext | null>(null);
@@ -80,7 +83,7 @@ export function useCounter(): CounterApi {
   const lastLogRef = useRef<{ normalized: string; at: number } | null>(null);
   const llmReadyRef = useRef(false);
   const suggestionRef = useRef<
-    { resolved: Resolved; parsed: ParseResult; took: number; lang: string | null } | null
+    { resolved: Resolved | null; parsed: ParseResult; took: number; lang: string | null; llm: boolean } | null
   >(null);
 
   // Load data + build the engine once.
@@ -207,6 +210,8 @@ export function useCounter(): CounterApi {
     setErrorText(null);
     setAnswer(null);
     setCandidates([]);
+    setUnsure(false);
+    suggestionRef.current = null;
     try {
       const controller = adapterRef.current.create();
       controllerRef.current = controller;
@@ -217,6 +222,12 @@ export function useCounter(): CounterApi {
       const langs =
         adapterRef.current.mode === "audio" ? undefined : langsRef.current;
       await controller.start({ languages: langs });
+      // Released before the mic opened (a quick tap): don't get stuck listening.
+      if (controllerRef.current !== controller) {
+        controller.cancel();
+        setPhase("silence");
+        return;
+      }
       setPhase("listening");
     } catch (e) {
       controllerRef.current = null;
@@ -272,6 +283,24 @@ export function useCounter(): CounterApi {
         setPhase("multiple");
         void speaker.speak(r.phrase, resp.ttsLocales);
         await logLookup(parsed, r, took, result.detectedLanguage);
+      } else if (r.guesses?.length) {
+        // Only similar-sounding items: ask, and give no price until someone says yes.
+        setUnsure(true);
+        const [only] = r.guesses;
+        if (r.guesses.length === 1) {
+          const qtyBase = toBaseQuantity(parsed.quantity, parsed.unit, only.baseUnit);
+          const sr = resolveForItem(only, parsed.quantity, parsed.unit, qtyBase, respPack, "answered", replyCode);
+          suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage, llm: false };
+          setAnswer(sr);
+          setPhase("suggest");
+          void speaker.speak(`${sr.displayName}?`, resp.ttsLocales);
+        } else {
+          suggestionRef.current = { resolved: null, parsed, took, lang: result.detectedLanguage, llm: false };
+          setCandidates(r.guesses);
+          setPhase("multiple");
+          void speaker.speak(resp.phrases.chooseVariant, resp.ttsLocales);
+        }
+        return; // logging deferred to pick / confirm / reject
       } else {
         // Unknown to the deterministic parser. Optional LLM fallback (online only):
         // it suggests ONE existing item, which the helper then confirms.
@@ -281,7 +310,8 @@ export function useCounter(): CounterApi {
           if (item) {
             const qtyBase = toBaseQuantity(parsed.quantity, parsed.unit, item.baseUnit);
             const sr = resolveForItem(item, parsed.quantity, parsed.unit, qtyBase, respPack, "answered", replyCode);
-            suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage };
+            suggestionRef.current = { resolved: sr, parsed, took, lang: result.detectedLanguage, llm: true };
+            setUnsure(true);
             setAnswer(sr);
             setPhase("suggest");
             void speaker.speak(`${item.name}?`, resp.ttsLocales);
@@ -311,8 +341,10 @@ export function useCounter(): CounterApi {
       const r = resolveForItem(
         item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, respPack, "answered", replyCode,
       );
+      suggestionRef.current = null;
       setAnswer(r);
       setCandidates([]);
+      setUnsure(false);
       setPhase("answered");
       void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
       await logLookup(lp, r, 0, null);
@@ -336,14 +368,15 @@ export function useCounter(): CounterApi {
 
   const confirmSuggestion = useCallback(async () => {
     const s = suggestionRef.current;
-    if (!s) return;
+    if (!s?.resolved) return;
     suggestionRef.current = null;
     const pack = packRef.current!;
     const rl = replyLangRef.current;
     const resp = responseFor(!rl || rl === "auto" ? s.lang : rl, { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
+    setUnsure(false);
     setPhase("answered");
     void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
-    await logLookup(s.parsed, s.resolved, s.took, s.lang, true);
+    await logLookup(s.parsed, s.resolved, s.took, s.lang, s.llm);
   }, [logLookup]);
 
   const rejectSuggestion = useCallback(async () => {
@@ -358,13 +391,15 @@ export function useCounter(): CounterApi {
       quantityInBase: null, quantityLabel: null, phrase: resp.phrases.unknown,
     };
     setAnswer(unknown);
+    setCandidates([]);
+    setUnsure(false);
     setPhase("unknown");
     void speakerRef.current?.speak(resp.phrases.unknown, resp.ttsLocales);
     await logLookup(s.parsed, unknown, s.took, s.lang);
   }, [logLookup]);
 
   return {
-    ready, phase, answer, candidates, items, online, engineLabel, errorText,
+    ready, phase, answer, candidates, items, online, engineLabel, errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }

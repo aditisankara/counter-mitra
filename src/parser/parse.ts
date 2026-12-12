@@ -18,10 +18,12 @@ export interface ParseResult {
   /** Cleaned text used for item matching (stopwords/cues removed). */
   itemText: string | null;
   candidates: Candidate[];
-  /** Single confident match, or null (unknown / several options). */
+  /** Single best match, or null (unknown / several options). Check `certain`. */
   matched: Candidate | null;
   /** Several plausible items -> ask which (oil brands, rice grades). */
   multiple: boolean;
+  /** False = the match only looks similar. Ask a person before using it. */
+  certain: boolean;
   /** Quantity as spoken (0.25, 2, 500…), or null for per-unit. */
   quantity: number | null;
   unit: CanonicalUnit | null;
@@ -75,7 +77,7 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
 
   const empty: ParseResult = {
     kind: "unknown", raw, normalized, itemText: null, candidates: [],
-    matched: null, multiple: false, quantity: null, unit: null,
+    matched: null, multiple: false, certain: false, quantity: null, unit: null,
     quantityInBase: null, price: null, confidence: 0,
   };
   if (tokens.length === 0) return empty;
@@ -120,7 +122,7 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
 
   const match = itemText
     ? matchItem(itemText, index, threshold)
-    : { candidates: [], best: null, multiple: false };
+    : { candidates: [], best: null, multiple: false, certain: false };
 
   const baseUnit = (match.best ?? match.candidates[0])?.baseUnit;
   const quantity = combineQuantity(numbers, fraction);
@@ -134,7 +136,7 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
     const kind: ParseKind = match.best && price !== null ? "update" : "unknown";
     return {
       kind, raw, normalized, itemText,
-      candidates: match.candidates, matched: match.best, multiple: match.multiple,
+      candidates: match.candidates, matched: match.best, multiple: match.multiple, certain: match.certain,
       quantity: null, unit, quantityInBase: null, price, confidence,
     };
   }
@@ -144,7 +146,7 @@ export function parse(raw: string, ctx: ParseContext): ParseResult {
   return {
     kind: understood ? "lookup" : "unknown",
     raw, normalized, itemText,
-    candidates: match.candidates, matched: match.best, multiple: match.multiple,
+    candidates: match.candidates, matched: match.best, multiple: match.multiple, certain: match.certain,
     quantity, unit, quantityInBase, price: null, confidence,
   };
 }

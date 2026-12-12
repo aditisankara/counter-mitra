@@ -2,7 +2,7 @@
 // first load. Runtime cache (stale-while-revalidate) for same-origin GETs; the
 // /api/* proxy is NEVER cached (speech must be live).
 
-const CACHE = "counter-mitra-v2";
+const CACHE = "counter-mitra-v3";
 
 self.addEventListener("install", () => self.skipWaiting());
 

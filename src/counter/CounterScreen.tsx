@@ -1,29 +1,24 @@
 import { useEffect, useState } from "react";
-import type { Item } from "../db/types";
-import { useCounter, type Phase } from "./useCounter";
-import { useWakeLock } from "./useWakeLock";
+import EngineBadge from "../components/EngineBadge";
+import Icon from "../components/Icon";
+import { rupees } from "../items/search";
+import { Tour, useTour, counterTour } from "../tour";
+import SetupCheck from "./SetupCheck";
 import { sounds } from "./sounds";
 import TapGrid from "./TapGrid";
-import SetupCheck from "./SetupCheck";
-import { Tour, useTour, counterTour } from "../tour";
+import { useCounter, type CounterApi, type Phase } from "./useCounter";
+import { useWakeLock } from "./useWakeLock";
 
 type View = "counter" | "grid" | "setup";
 
-const STATE: Record<Phase, { cls: string; icon: string; label: string }> = {
-  idle: { cls: "s-idle", icon: "🎤", label: "Hold & speak" },
-  listening: { cls: "s-listen", icon: "🎤", label: "Listening…" },
-  thinking: { cls: "s-think", icon: "…", label: "…" },
-  answered: { cls: "s-answer", icon: "✓", label: "" },
-  multiple: { cls: "s-multiple", icon: "?", label: "Which one?" },
-  suggest: { cls: "s-multiple", icon: "🤖", label: "Did you mean…?" },
-  unknown: { cls: "s-unknown", icon: "✋", label: "Ask the owner" },
-  silence: { cls: "s-silence", icon: "↻", label: "Say it again" },
-  error: { cls: "s-error", icon: "!", label: "Try again" },
-};
-
+/**
+ * The helper's screen: one round button, one small display above it, and three
+ * quiet links below. Everything that isn't asking a price lives behind a link.
+ */
 export default function CounterScreen() {
   const c = useCounter();
   const [view, setView] = useState<View>("counter");
+  const [moreOpen, setMoreOpen] = useState(false);
   useWakeLock(view === "counter");
 
   // First-run walk-through for the helper. Auto-starts once the list is seeded;
@@ -35,7 +30,7 @@ export default function CounterScreen() {
     phase: c.phase,
   });
 
-  // State-change SOUND (pairs with colour + icon; never text alone).
+  // State-change SOUND (pairs with colour + words; never colour alone).
   useEffect(() => {
     const map: Partial<Record<Phase, () => void>> = {
       listening: sounds.listen,
@@ -62,108 +57,142 @@ export default function CounterScreen() {
   }
   if (view === "setup") return <SetupCheck onBack={() => setView("counter")} />;
 
-  const st = STATE[c.phase];
-  const a = c.answer;
+  const listening = c.phase === "listening";
+  const choosing = c.phase === "multiple" || c.phase === "suggest";
+  const micClass = `mic${choosing ? " small" : ""}${listening ? " live" : ""}${c.phase === "thinking" ? " busy" : ""}`;
 
   return (
     <div className="counter">
-      {!c.online && (
-        <div className="offline-banner">
-          ⚠ No internet — voice is off. Use the tap grid.
-        </div>
-      )}
+      <h1>Counter</h1>
 
-      <div className={`display ${st.cls}`} data-tour="price">
-        {c.phase === "answered" && a?.item ? (
-          <AnswerView
-            name={a.displayName ?? a.item.name}
-            price={a.priceRupees ?? 0}
-            qty={a.quantityLabel}
-            unit={a.item.baseUnit}
-          />
-        ) : c.phase === "suggest" && a?.item ? (
-          <div className="suggest">
-            <div className="suggest-q">
-              <span className="big-icon">🤖</span> Did you mean
-            </div>
-            <div className="suggest-item">{a.displayName ?? a.item.name}?</div>
-            <div className="suggest-price muted">
-              ₹{a.priceRupees} {a.quantityLabel ? `for ${a.quantityLabel}` : `per ${a.item.baseUnit}`}
-            </div>
-            <div className="confirm-actions">
-              <button className="secondary big-action" onClick={() => void c.confirmSuggestion()}>✓ Yes</button>
-              <button className="big-action" onClick={() => void c.rejectSuggestion()}>✗ No</button>
-            </div>
-          </div>
-        ) : c.phase === "multiple" ? (
-          <div className="variants">
-            <div className="variant-title">
-              <span className="big-icon">{st.icon}</span> {st.label}
-            </div>
-            <div className="variant-grid">
-              {c.candidates.map((it: Item) => (
-                <button key={it.id} className="variant-btn" onClick={() => void c.pick(it)}>
-                  <span>{it.name}</span>
-                  <span className="v-price">₹{Math.round(it.pricePerUnit)}/{it.baseUnit}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className={`display${choosing ? " tall" : ""}`} data-tour="price" aria-live="polite">
+        <Display c={c} />
+      </div>
+
+      <div className="mic-zone">
+        {c.online || listening ? (
+          <button
+            data-tour="hold"
+            className={micClass}
+            aria-label={listening ? "Listening. Release to ask" : "Hold and speak"}
+            disabled={!c.ready || c.phase === "thinking"}
+            onPointerDown={(e) => {
+              // Capture, so the release still counts if the layout shifts mid-press.
+              e.currentTarget.setPointerCapture(e.pointerId);
+              void c.start();
+            }}
+            onPointerUp={() => void c.stop()}
+            onPointerCancel={() => void c.stop()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <Icon name="mic" />
+          </button>
         ) : (
-          <div className="status">
-            <span className="big-icon">{st.icon}</span>
-            <span className="status-label">
-              {c.phase === "unknown" && a ? a.phrase : st.label}
-            </span>
-          </div>
+          // Voice needs the network, so offline the same button opens the list.
+          <button data-tour="hold" className="mic offline" aria-label="Pick an item from the list" onClick={() => setView("grid")}>
+            <Icon name="list" />
+          </button>
         )}
       </div>
 
-      <button
-        data-tour="hold"
-        className={`hold-btn ${st.cls}`}
-        disabled={!c.ready || !c.online || c.phase === "thinking"}
-        onPointerDown={() => void c.start()}
-        onPointerUp={() => void c.stop()}
-        onPointerLeave={() => c.phase === "listening" && void c.stop()}
-      >
-        <span className="hold-icon">{c.phase === "listening" ? "●" : "🎤"}</span>
-        <span className="hold-label">
-          {!c.ready
-            ? "Loading…"
-            : !c.online
-              ? "No internet"
-              : c.phase === "listening"
-                ? "Release to ask"
-                : "Hold & speak"}
-        </span>
-      </button>
+      <nav className="counter-foot">
+        <button data-tour="tapgrid" onClick={() => setView("grid")}><Icon name="list" />Items</button>
+        <a href="#owner" data-tour="owner"><Icon name="lock" />Owner</a>
+        <button aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}><Icon name="more" />More</button>
+      </nav>
 
-      <div className="counter-foot">
-        <button data-tour="tapgrid" onClick={() => setView("grid")}>▦ Tap grid</button>
-        <button onClick={tour.replay}>❔ Show me how</button>
-        <span className="engine muted">{c.engineLabel}</span>
-        <button onClick={() => setView("setup")}>⚙ Setup</button>
-      </div>
-
+      {moreOpen && (
+        <MoreSheet
+          onClose={() => setMoreOpen(false)}
+          onTour={() => { setMoreOpen(false); tour.replay(); }}
+          onSetup={() => { setMoreOpen(false); setView("setup"); }}
+        />
+      )}
       <Tour api={tour} />
     </div>
   );
 }
 
-function AnswerView({
-  name, price, qty, unit,
-}: {
-  name: string;
-  price: number;
-  qty: string | null;
-  unit: string;
-}) {
+function Display({ c }: { c: CounterApi }) {
+  const a = c.answer;
+  if (c.phase === "answered" && a?.item) {
+    return (
+      <>
+        <p className="d-item">{a.displayName ?? a.item.name}</p>
+        <p className="d-price">{rupees(a.priceRupees ?? 0)}</p>
+        <p className="d-note">{a.quantityLabel ?? `per ${a.item.baseUnit}`}</p>
+      </>
+    );
+  }
+  if (c.phase === "suggest" && a?.item) {
+    return (
+      <>
+        <p className="d-note">Did you mean</p>
+        <p className="d-item">{a.displayName ?? a.item.name}?</p>
+        <div className="actions">
+          <button className="primary" onClick={() => void c.confirmSuggestion()}>Yes</button>
+          <button onClick={() => void c.rejectSuggestion()}>No</button>
+        </div>
+      </>
+    );
+  }
+  if (c.phase === "multiple") {
+    return (
+      <>
+        <p className="d-item">{c.unsure ? "Did you mean one of these?" : "Which one?"}</p>
+        <div className="item-list">
+          {c.candidates.map((it) => (
+            <button key={it.id} className="item-row" onClick={() => void c.pick(it)}>
+              <span className="item-name">{it.name}</span>
+              {!c.unsure && <span className="item-price">{rupees(it.pricePerUnit)}<small>/{it.baseUnit}</small></span>}
+            </button>
+          ))}
+        </div>
+        {c.unsure && <div className="actions"><button onClick={() => void c.rejectSuggestion()}>None of these</button></div>}
+      </>
+    );
+  }
+  if (c.phase === "listening") return <p className="d-hint strong">Listening…</p>;
+  if (c.phase === "thinking") return <p className="d-hint">Finding the price…</p>;
+  if (c.phase === "unknown") {
+    const spoken = a?.phrase;
+    const translated = spoken && /[^\u0000-ɏ -⁯]/.test(spoken);
+    return <Notice title={spoken ?? "Ask the owner"} note={translated ? "Ask the owner" : undefined} />;
+  }
+  if (!c.online) return <Notice title="No internet" note="Pick the item instead" />;
+  if (c.phase === "silence") return <Notice title="Say it again" note="Nothing was heard" />;
+  if (c.phase === "error") {
+    return /NotAllowed|Permission/i.test(c.errorText ?? "")
+      ? <Notice title="Microphone is blocked" note="Allow it in your browser settings" />
+      : <Notice title="That didn’t work" note="Hold and try again" />;
+  }
+  return <p className="d-hint">{c.ready ? "Hold and ask a price" : "Loading…"}</p>;
+}
+
+function Notice({ title, note }: { title: string; note?: string }) {
   return (
-    <div className="answer">
-      <div className="answer-item">{name}</div>
-      <div className="answer-price">₹{price}</div>
-      <div className="answer-qty muted">{qty ? `for ${qty}` : `per ${unit}`}</div>
+    <>
+      <p className="d-item warn">{title}</p>
+      {note && <p className="d-note">{note}</p>}
+    </>
+  );
+}
+
+function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: () => void; onSetup: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="sheet-wrap" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="More" onClick={(e) => e.stopPropagation()}>
+        <button autoFocus onClick={onTour}>Show me how</button>
+        <button onClick={onSetup}>Check mic and speaker</button>
+        <a href="#lab">Lab</a>
+        <EngineBadge />
+        <button className="sheet-close" onClick={onClose}>Close</button>
+      </div>
     </div>
   );
 }

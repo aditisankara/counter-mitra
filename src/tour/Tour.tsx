@@ -11,9 +11,9 @@ import type { TourApi } from "./useTour";
 // always-on offline fallback.
 
 const PAD = 10; // spotlight padding around the target, px
-const SCRIM = "rgba(5, 14, 10, 0.82)";
+const SCRIM = "rgba(35, 20, 15, 0.78)";
 
-type Rect = { top: number; left: number; width: number; height: number };
+type Rect = { top: number; left: number; width: number; height: number; round: boolean };
 
 function Icon({ name }: { name: TourIcon }) {
   const common = {
@@ -61,7 +61,7 @@ export default function Tour({ api }: { api: TourApi }) {
         return;
       }
       const r = el.getBoundingClientRect();
-      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      setRect({ top: r.top, left: r.left, width: r.width, height: r.height, round: getComputedStyle(el).borderTopLeftRadius === "50%" });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -106,7 +106,7 @@ export default function Tour({ api }: { api: TourApi }) {
             left: rect.left - PAD,
             width: rect.width + PAD * 2,
             height: rect.height + PAD * 2,
-            borderRadius: 20,
+            borderRadius: rect.round ? "50%" : 20,
             boxShadow: `0 0 0 9999px ${SCRIM}`,
             outline: "3px solid var(--accent)",
             outlineOffset: 2,
@@ -127,7 +127,7 @@ export default function Tour({ api }: { api: TourApi }) {
           border: "1px solid var(--line)",
           borderRadius: 18,
           padding: 18,
-          boxShadow: "0 18px 40px rgba(0,0,0,.45)",
+          boxShadow: "0 18px 40px rgba(35,20,15,.35)",
           maxWidth: 520,
           margin: "0 auto",
           color: "var(--ink)",
@@ -149,7 +149,7 @@ export default function Tour({ api }: { api: TourApi }) {
           >
             <Icon name={step.icon} />
           </span>
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--muted)" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>
             Step {index + 1} of {total}
           </span>
         </div>
