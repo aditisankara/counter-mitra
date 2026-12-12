@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Item } from "../../db/types";
 import { routeOwnerRequest } from "./router";
 
-const items: Item[] = [{ id: 1, name: "Elaichi", aliases: ["cardamom"], baseUnit: "g", pricePerUnit: 3, createdAt: 1, updatedAt: 1 }];
+const items: Item[] = [
+  { id: 1, name: "Elaichi", aliases: ["cardamom"], baseUnit: "g", pricePerUnit: 3, createdAt: 1, updatedAt: 1 },
+  { id: 2, name: "Potato", aliases: ["aloo", "आलू", "ಆಲೂಗಡ್ಡೆ", "alugadde"], baseUnit: "kg", pricePerUnit: 28, createdAt: 1, updatedAt: 1 },
+];
 describe("owner request router", () => {
   it("routes yesterday shop price", () => expect(routeOwnerRequest("How much was elaichi yesterday?", items)?.name).toBe("get_shop_price_at_date"));
   it("routes mandi trends", () => expect(routeOwnerRequest("What is the APMC trend for cardamom lately?", items)?.name).toBe("analyze_mandi_price_history"));
@@ -31,4 +34,11 @@ describe("owner request router", () => {
   it("routes APMC catalogue questions", () => expect(routeOwnerRequest("What all can I find in the APMC catalogue?", items)?.name).toBe("list_apmc_commodities"));
   it("routes Kannada APMC catalogue questions", () => expect(routeOwnerRequest("ಎಪಿಎಂಸಿಯಲ್ಲಿ ಏನೇನು ಸಿಗುತ್ತದೆ?", items)?.name).toBe("list_apmc_commodities"));
   it("routes Kannada yesterday questions", () => expect(routeOwnerRequest("ನಿನ್ನೆ ಏಲಕ್ಕಿ ಬೆಲೆ ಎಷ್ಟು?", items)?.name).toBe("get_shop_price_at_date"));
+  it("routes a natural Hindi price edit", () => expect(routeOwnerRequest("आलू का भाव 30 रुपये किलो कर दो", items)).toMatchObject({ name: "propose_price_update", arguments: { itemQuery: "Potato", quotedPrice: 30, quotedQuantity: 1 } }));
+  it("routes a natural Kannada price edit", () => expect(routeOwnerRequest("ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ", items)).toMatchObject({ name: "propose_price_update", arguments: { itemQuery: "Potato", quotedPrice: 30, quotedQuantity: 1 } }));
+  it("accepts concise multilingual assignments but not questions", () => {
+    expect(routeOwnerRequest("आलू 30 रुपये किलो", items)?.name).toBe("propose_price_update");
+    expect(routeOwnerRequest("ಆಲೂಗಡ್ಡೆ 30 ರೂಪಾಯಿ ಕೆಜಿ", items)?.name).toBe("propose_price_update");
+    expect(routeOwnerRequest("आलू कितना रुपये किलो?", items)?.name).toBe("get_shop_price_at_date");
+  });
 });

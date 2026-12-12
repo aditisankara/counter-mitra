@@ -18,9 +18,14 @@ type Phase = "loading" | "idle" | "listening" | "thinking" | "answer" | "confirm
 const locales: Record<OwnerLanguage, string[]> = { en: ["en-IN"], hi: ["hi-IN"], kn: ["kn-IN"] };
 const labels: Record<OwnerLanguage, string> = { en: "English", hi: "हिंदी", kn: "ಕನ್ನಡ" };
 const clarification: Record<OwnerLanguage, string> = {
-  en: "Please name the item and ask for its shop price, APMC price, trend, comparison, or restocking signal.",
-  hi: "वस्तु का नाम बताकर दुकान भाव, APMC भाव, रुझान, तुलना या खरीद संकेत पूछिए।",
-  kn: "ವಸ್ತುವಿನ ಹೆಸರು ಹೇಳಿ ಅಂಗಡಿ ಬೆಲೆ, APMC ಬೆಲೆ, ಪ್ರವೃತ್ತಿ, ಹೋಲಿಕೆ ಅಥವಾ ಖರೀದಿ ಸೂಚನೆ ಕೇಳಿ.",
+  en: "Name the item and action. For example: Set potato to ₹30 per kg.",
+  hi: "वस्तु और काम बताइए। जैसे: आलू का भाव 30 रुपये किलो कर दो।",
+  kn: "ವಸ್ತು ಮತ್ತು ಕೆಲಸವನ್ನು ಹೇಳಿ. ಉದಾಹರಣೆ: ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ.",
+};
+const COPY: Record<OwnerLanguage, { title: string; capabilities: string; placeholder: string; mic: string }> = {
+  en: { title: "Ask, add, or change", capabilities: "Prices · catalogue · alerts · mandi", placeholder: "Set potato to ₹30 per kg", mic: "Hold to ask or make a change" },
+  hi: { title: "पूछें, जोड़ें या बदलें", capabilities: "भाव · सामान · अलर्ट · मंडी", placeholder: "आलू का भाव 30 रुपये किलो कर दो", mic: "पूछने या बदलाव के लिए दबाकर रखें" },
+  kn: { title: "ಕೇಳಿ, ಸೇರಿಸಿ ಅಥವಾ ಬದಲಿಸಿ", capabilities: "ಬೆಲೆ · ವಸ್ತುಗಳು · ಎಚ್ಚರಿಕೆ · ಮಂಡಿ", placeholder: "ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ", mic: "ಕೇಳಲು ಅಥವಾ ಬದಲಿಸಲು ಒತ್ತಿಹಿಡಿಯಿರಿ" },
 };
 const SOURCE: Record<string, string> = { local: "From your shop prices", live: "Live mandi rates", cached: "Saved mandi rates", demo: "Demo data" };
 
@@ -204,7 +209,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const mic = (extra: string) => (
     <button
       className={`mic ${extra}${listening ? " live" : ""}${phase === "thinking" ? " busy" : ""}`}
-      aria-label={listening ? "Listening. Release when done" : pending ? "Hold and say yes or no" : "Hold to ask, or change a price"}
+      aria-label={listening ? "Listening. Release when done" : pending ? "Hold and say yes or no" : COPY[language].mic}
       disabled={phase === "loading" || phase === "thinking"}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void startVoice(); }}
       onPointerUp={release}
@@ -247,13 +252,13 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
       {mic(resting ? "medium" : "small")}
 
-      {resting && <p className="hero-title">{listening ? "Listening…" : phase === "loading" ? "Loading…" : "Ask, add, or change"}</p>}
-      {resting && !listening && <p className="hero-source">Prices · catalogue · alerts · mandi</p>}
+      {resting && <p className="hero-title">{listening ? "Listening…" : phase === "loading" ? "Loading…" : COPY[language].title}</p>}
+      {resting && !listening && <p className="hero-source">{COPY[language].capabilities}</p>}
       {listening ? <p className="hero-source">{resting ? "Release when done" : "Listening… release when done"}</p>
         : pending ? <p className="hero-source">Or hold and say yes</p>
         : typing ? (
           <form className="hero-form" onSubmit={(event) => { event.preventDefault(); if (input.trim()) void ask(input); }}>
-            <input autoFocus value={input} onChange={(event) => setInput(event.target.value)} placeholder="Add kesar, 1 gram, ₹300" aria-label="Type a question or catalogue change" />
+            <input autoFocus value={input} onChange={(event) => setInput(event.target.value)} placeholder={COPY[language].placeholder} aria-label="Type a question or catalogue change" />
             <button className="primary" disabled={!input.trim() || phase === "thinking"}>Ask</button>
           </form>
         ) : null}

@@ -25,7 +25,7 @@ function priceParts(text: string): { quotedPrice?: number; quotedQuantity: numbe
   const values = [...text.matchAll(numberPattern)].map((match) => Number(match[1])).filter(Number.isFinite);
   const quantityMatch = text.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${unitPattern.source})`, "i"));
   const priceMatch = text.match(/(?:₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|ರೂಪಾಯಿ|रुपये?)/i);
-  const quotedQuantity = quantityMatch ? Number(quantityMatch[1]) : parsed.ok ? parsed.draft.quotedQuantity : 1;
+  const quotedQuantity = priceMatch && values.length <= 1 ? 1 : quantityMatch ? Number(quantityMatch[1]) : parsed.ok ? parsed.draft.quotedQuantity : 1;
   const quotedPrice = priceMatch ? Number(priceMatch[1] ?? priceMatch[2]) : parsed.ok ? parsed.draft.quotedPrice : [...values].reverse().find((value) => value !== quotedQuantity) ?? values[values.length - 1];
   return { quotedPrice, quotedQuantity, quotedUnit: unit };
 }
@@ -40,12 +40,16 @@ export function routeOwnerRequest(text: string, items: Item[]): OwnerToolCall | 
   if (!q) return null;
   const l = q.toLocaleLowerCase();
   const itemQuery = itemFrom(q, items);
+  const hasKnownItem = itemQuery !== q;
   const mandi = /mandi|apmc|market|ಎಪಿಎಂಸಿ|ಮಂಡಿ|ಮಾರುಕಟ್ಟೆ|एपीएमसी|मंडी|बाज़ार|बाजार/.test(l);
   const trend = /trend|lately|history|change|ಪ್ರವೃತ್ತಿ|ಇತಿಹಾಸ|ಚಲನೆ|ಇತ್ತೀಚ|ಟ್ರೆಂಡ್|ट्रेंड|इतिहास|बदल/.test(l);
   const compare = /compare|cheapest|cheaper|which mandi|ಹೋಲಿಸ|ಅಗ್ಗ|सस्ता|तुलना/.test(l);
   const buy = /buy|restock|purchase|good time|ಖರೀದ|ಸ್ಟಾಕ್|खरीद|स्टॉक/.test(l);
   const catalogue = /what all can i find|what.*available|catalog(?:ue)?|list.*commod|ಏನೇನು|ಯಾವ.*(?:ಲಭ್ಯ|ಸಿಗ)|ಪಟ್ಟಿ|क्या.*(?:मिल|उपलब्ध)|सूची/.test(l);
-  const update = /(?:set|update|change|now|make).*(?:price|rate)|(?:price|rate).*(?:set|update|change)|ಬೆಲೆ.*(?:ಮಾಡಿ|ಬದಲ)|कीमत.*(?:कर|बदल)/.test(l);
+  const updateWords = /(?:set|update|change|make).*(?:price|rate)|(?:price|rate).*(?:set|update|change|make)|(?:ಬೆಲೆ|ದರ|ರೇಟ್).*(?:ಮಾಡಿ|ಬದಲ|ಇಡಿ|ಹೊಂದಿಸಿ|ಆಗಲಿ)|(?:कीमत|भाव|रेट).*(?:कर|बदल|सेट|रख|हो)|(?:bele|dara|rate).*(?:maadi|badal|set)|(?:keemat|bhav|rate).*(?:karo|kar do|badal|set)/.test(l);
+  const looksLikeQuestion = /\?|what|how much|ಎಷ್ಟು|ಯಾವ|क्या|कितना|कितनी/.test(l);
+  const hasCurrencyAndUnit = /₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?/.test(l) && unitPattern.test(l);
+  const update = updateWords || (hasKnownItem && hasCurrencyAndUnit && !looksLikeQuestion);
   const add = /(?:add|new item|create item)|ಸೇರಿಸಿ|ಹೊಸ ಐಟಂ|जोड़|नया आइटम/.test(l);
   const listShop = /(?:list|show|what.*in).*(?:inventory|catalog(?:ue)?|items)|ನನ್ನ.*(?:ಪಟ್ಟಿ|ವಸ್ತು)|सामान.*(?:दिख|सूची)/.test(l);
   const remove = /(?:delete|remove).*(?:item|product)?|ಅಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|हटाओ|डिलीट/.test(l);
@@ -82,6 +86,6 @@ export function routeOwnerRequest(text: string, items: Item[]): OwnerToolCall | 
     return call("get_shop_price_at_date", { itemQuery, date });
   }
   if (trend) return call("analyze_shop_price_history", { itemQuery, periodDays: 30 });
-  if (priceQuestion) return call("get_shop_price_at_date", { itemQuery, date: "today" });
+  if (priceQuestion || (hasKnownItem && looksLikeQuestion && (/₹|rs\.?|rupees?|ರೂಪಾಯಿ|रुपये?/.test(l) || unitPattern.test(l)))) return call("get_shop_price_at_date", { itemQuery, date: "today" });
   return null;
 }
