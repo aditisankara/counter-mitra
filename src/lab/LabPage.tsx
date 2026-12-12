@@ -378,8 +378,8 @@ function fmtParse(p: ParseResult): string {
       return `update · ${p.matched?.name ?? "?"} → ₹${p.price}`;
     case "lookup":
       if (p.multiple)
-        return `lookup · which? ${p.candidates.map((c) => c.name).join(" / ")}${qty}`;
-      return `lookup · ${p.matched?.name ?? "?"}${qty} (${Math.round(p.confidence * 100)}%)`;
+        return `lookup · ${p.certain ? "which?" : "did you mean?"} ${p.candidates.map((c) => c.name).join(" / ")}${qty}`;
+      return `lookup · ${p.matched?.name ?? "?"}${p.certain ? "" : "?"}${qty} (${Math.round(p.confidence * 100)}%)`;
     default:
       return p.itemText ? `unknown · “${p.itemText}” not in list` : "unknown";
   }

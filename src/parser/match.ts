@@ -1,10 +1,12 @@
 import type { BaseUnit, Item } from "../db/types";
 import type { LangPack } from "../lang/types";
-import { phraseSimilarity } from "./fuzzy";
+import { phraseSimilarity, samePhrase } from "./fuzzy";
 import { normalize } from "./normalize";
 
 /** How far below the top score another candidate can be and still be offered. */
 const MULTIPLE_MARGIN = 0.08;
+/** Most "did you mean" choices to offer when nothing matched for certain. */
+const MAX_GUESSES = 4;
 
 export interface IndexedItem {
   id: number;
@@ -22,6 +24,8 @@ export interface Candidate {
   baseUnit: BaseUnit;
   /** Best alias similarity, 0..1. */
   confidence: number;
+  /** The words are surely this item's name, not just spelled like it. */
+  certain: boolean;
 }
 
 export interface MatchResult {
@@ -31,6 +35,11 @@ export interface MatchResult {
   best: Candidate | null;
   /** True when several plausible items should be offered as buttons. */
   multiple: boolean;
+  /**
+   * False when the candidates only LOOK like what was said (bhindi ~ chini).
+   * Callers must ask a person before using them, and never state a price.
+   */
+  certain: boolean;
 }
 
 /** Pre-normalise items once; reuse across many lookups. */
@@ -47,8 +56,10 @@ export function buildMatchIndex(items: Item[], pack: LangPack): IndexedItem[] {
 }
 
 /**
- * Fuzzy-match normalised `itemText` against the index. Never guesses: anything
- * below `threshold` is dropped, and an empty itemText yields no candidates.
+ * Match normalised `itemText` against the index, in three levels:
+ *  - certain: the words are the item's name (allowing for spelling) -> answer.
+ *  - close: similar spelling only -> `certain: false`, so the caller asks first.
+ *  - neither (below `threshold`): no candidates.
  */
 export function matchItem(
   itemText: string,
@@ -56,13 +67,16 @@ export function matchItem(
   threshold: number,
 ): MatchResult {
   const query = itemText.trim();
-  if (!query) return { candidates: [], best: null, multiple: false };
+  if (!query) return { candidates: [], best: null, multiple: false, certain: false };
 
   const scored: Candidate[] = index
     .map((it) => {
       let score = 0;
+      let certain = false;
       for (const term of it.terms) {
-        const s = phraseSimilarity(query, term);
+        const sure = samePhrase(query, term);
+        const s = sure ? Math.max(0.9, phraseSimilarity(query, term)) : phraseSimilarity(query, term);
+        if (sure) certain = true;
         if (s > score) score = s;
       }
       return {
@@ -71,22 +85,27 @@ export function matchItem(
         variantGroup: it.variantGroup,
         baseUnit: it.baseUnit,
         confidence: score,
+        certain,
       };
     })
     .sort((a, b) => b.confidence - a.confidence);
 
-  const above = scored.filter((c) => c.confidence >= threshold);
-  if (above.length === 0) return { candidates: [], best: null, multiple: false };
+  // One certain match rules out every lookalike.
+  const sure = scored.filter((c) => c.certain);
+  const above = sure.length > 0 ? sure : scored.filter((c) => c.confidence >= threshold);
+  if (above.length === 0) return { candidates: [], best: null, multiple: false, certain: false };
 
   const top = above[0];
   // Offer every candidate close to the top; that's where "which oil / which rice"
   // choices come from (generic alias like "tel"/"chawal" hits several items).
-  const near = above.filter((c) => c.confidence >= top.confidence - MULTIPLE_MARGIN);
+  const close = above.filter((c) => c.confidence >= top.confidence - MULTIPLE_MARGIN);
+  const near = top.certain ? close : close.slice(0, MAX_GUESSES);
   const multiple = near.length >= 2;
 
   return {
     candidates: multiple ? near : [top],
     best: multiple ? null : top,
     multiple,
+    certain: top.certain,
   };
 }

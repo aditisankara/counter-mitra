@@ -16,7 +16,7 @@ import { parseVoiceItemCreation, type VoiceItemDraft } from "../voiceCreate";
 type Phase = "idle" | "listening" | "thinking" | "confirm" | "done" | "nope";
 type Mode = "update" | "create";
 type Pending =
-  | { kind: "update"; item: Item; price: number }
+  | { kind: "update"; item: Item; price: number; certain: boolean }
   | { kind: "create"; draft: VoiceItemDraft };
 
 function tidyPrice(value: number): string {
@@ -109,7 +109,7 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
           if (parsed.kind !== "update" || !parsed.matched || parsed.price == null) continue;
           const item = itemsRef.current.get(parsed.matched.id);
           if (!item) continue;
-          setPending({ kind: "update", item, price: parsed.price });
+          setPending({ kind: "update", item, price: parsed.price, certain: parsed.certain });
           setPhase("confirm");
           void speakerRef.current?.speak(
             fillPhrase(packRef.current!.phrases.confirmUpdate, { item: item.name, price: parsed.price }),
@@ -134,7 +134,7 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
           [item.name, ...item.aliases].some((term) => terms.includes(normalize(term, up))),
         );
         if (duplicate) {
-          setErrorText(`“${duplicate.name}” already exists. Use Update price instead.`);
+          setErrorText(`“${duplicate.name}” already exists. Use Price change instead.`);
           setPhase("nope");
           return;
         }
@@ -199,12 +199,12 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="voice-update">
-      <div className="miss-tabs voice-mode-tabs">
+      <div className="segmented">
         <button className={mode === "update" ? "active" : ""} onClick={() => reset("update")}>
-          Update price
+          Price change
         </button>
         <button className={mode === "create" ? "active" : ""} onClick={() => reset("create")}>
-          + Add new item
+          New item
         </button>
       </div>
 
@@ -224,7 +224,7 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
         {!ready
           ? "Loading…"
           : phase === "listening"
-            ? "● Listening… release"
+            ? "Listening… release when done"
             : mode === "create"
               ? "Hold & describe new item"
               : "Hold & say new price"}
@@ -234,6 +234,7 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
 
       {phase === "confirm" && pending?.kind === "update" && (
         <div className="confirm-card">
+          {!pending.certain && <p className="warn-line">Is this the right item? What you said only sounds similar.</p>}
           <div className="confirm-text">
             {pending.item.name} → <strong>₹{pending.price}</strong> /{pending.item.baseUnit}
           </div>
@@ -242,18 +243,18 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
       )}
 
       {phase === "confirm" && pending?.kind === "create" && (
-        <div className="confirm-card voice-create-preview">
+        <div className="confirm-card">
           <strong>Check the new item</strong>
-          <label>
+          <label className="field">
             Name
             <input value={pending.draft.name} onChange={(e) => editDraft({ name: e.target.value })} />
           </label>
-          <div className="erow-edit-row">
-            <label>
+          <div className="field-pair">
+            <label className="field">
               Store price per
               <input value={pending.draft.baseUnit} readOnly />
             </label>
-            <label>
+            <label className="field">
               Price ₹/{pending.draft.baseUnit}
               <input
                 type="number"
@@ -278,7 +279,7 @@ export default function VoiceUpdate({ onChange }: { onChange: () => void }) {
 
       {phase === "nope" && <p className="err">{errorText || "Couldn’t understand that."}</p>}
       {phase === "done" && (
-        <p className="ok">{mode === "create" ? "Item added ✓" : "Price updated ✓"}</p>
+        <p className="ok">{mode === "create" ? "Item added" : "Price updated"}</p>
       )}
     </div>
   );
@@ -294,11 +295,11 @@ function ConfirmActions({
   disabled?: boolean;
 }) {
   return (
-    <div className="confirm-actions">
-      <button className="secondary big-action" disabled={disabled} onClick={() => void onConfirm()}>
-        ✓ Confirm
+    <div className="actions left">
+      <button className="primary" disabled={disabled} onClick={() => void onConfirm()}>
+        Save
       </button>
-      <button className="big-action" onClick={onCancel}>✗ Cancel</button>
+      <button onClick={onCancel}>Cancel</button>
     </div>
   );
 }

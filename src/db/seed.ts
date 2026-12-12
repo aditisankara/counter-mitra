@@ -73,7 +73,6 @@ export const SEED_ITEMS: SeedItem[] = [
 
   // Count items
   { name: "Eggs", aliases: ["anda", "ande", "egg", "eggs", "अंडा", "ಮೊಟ್ಟೆ", "motte"], baseUnit: "piece", pricePerUnit: 7, variantGroup: null }, // VERIFY: motte Kannada
-  { name: "Soap bar", aliases: ["sabun", "saboon", "soap", "साबुन", "ಸಾಬೂನು", "sabunu", "ಸೋಪು"], baseUnit: "piece", pricePerUnit: 35, variantGroup: null }, // VERIFY: sabunu/sopu Kannada
   { name: "Matchbox", aliases: ["maachis", "machis", "matchbox", "माचिस", "ಬೆಂಕಿ ಕಡ್ಡಿ", "benki kaddi", "ಬೆಂಕಿಪೊಟ್ಟಣ"], baseUnit: "piece", pricePerUnit: 2, variantGroup: null }, // VERIFY: benki kaddi Kannada
 ];
 

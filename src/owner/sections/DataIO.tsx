@@ -50,17 +50,17 @@ export default function DataIO({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="dataio">
-      <section className="card">
-        <h3>Export</h3>
-        <div className="io-btns">
-          <button className="secondary" onClick={() => void exportList()}>Export list (JSON)</button>
+      <section className="entry">
+        <h2>Export</h2>
+        <div className="actions left">
+          <button className="primary" onClick={() => void exportList()}>Export list (JSON)</button>
           <button onClick={() => void exportLookups()}>Export lookups (CSV)</button>
         </div>
         <p className="muted">The list export is also your backup. Keep it safe.</p>
       </section>
 
-      <section className="card">
-        <h3>Import list</h3>
+      <section className="entry">
+        <h2>Import list</h2>
         <label className="io-mode">
           <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} /> Merge (update by name, keep others)
         </label>
@@ -74,12 +74,12 @@ export default function DataIO({ onChange }: { onChange: () => void }) {
           style={{ display: "none" }}
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ""; }}
         />
-        <button className="secondary" onClick={() => fileRef.current?.click()}>Choose file…</button>
+        <button className="primary" onClick={() => fileRef.current?.click()}>Choose file…</button>
         {msg && <p className={msg.startsWith("Import failed") ? "err" : "ok"}>{msg}</p>}
       </section>
 
-      <section className="card">
-        <h3>Reset item list</h3>
+      <section className="entry">
+        <h2>Reset item list</h2>
         <p className="muted">
           Replaces the item list with the latest built-in set (picks up new names
           and aliases). Prices go back to the seed values. Your PIN, logs and
@@ -94,7 +94,7 @@ export default function DataIO({ onChange }: { onChange: () => void }) {
             onChange();
           }}
         >
-          Reset & reseed items
+          Reset items
         </button>
       </section>
     </div>

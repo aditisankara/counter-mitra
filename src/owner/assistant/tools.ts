@@ -70,6 +70,8 @@ function resolveItem(query: string, items: Item[]): { item: Item | null; candida
   const index = buildMatchIndex(items, universalPack());
   const match = matchItem(query, index, 0.5);
   if (match.multiple) return { item: null, candidates: match.candidates.map((candidate) => candidate.name) };
+  // Similar spelling only: name it as a question instead of answering for it.
+  if (match.best && !match.certain) return { item: null, candidates: [match.best.name] };
   const item = match.best ? items.find((candidate) => candidate.id === match.best?.id) ?? null : null;
   return { item, candidates: [] };
 }
@@ -191,7 +193,7 @@ export async function executeOwnerTool(
   if (!resolved.item) {
     return {
       result: fail(
-        resolved.candidates.length ? "Which item did you mean?" : `I could not find “${query}” in the catalogue.`,
+        resolved.candidates.length ? `Which item did you mean? Closest: ${resolved.candidates.slice(0, 4).join(", ")}.` : `I could not find “${query}” in the catalogue.`,
         { candidates: resolved.candidates },
       ),
     };
@@ -268,7 +270,7 @@ export async function executeOwnerTool(
 
   const mapping = commodityForItem(item.name);
   if (!mapping) return { result: fail(`${item.name} is not available in the verified APMC commodity mapping.`) };
-  if (!demoMode && !(settings.mandiState ?? "").trim()) return { result: fail("Set your state under Alerts → Mandi setup before requesting live APMC prices.", { needsMandiSetup: true }) };
+  if (!demoMode && !(settings.mandiState ?? "").trim()) return { result: fail("Set your state under Prices to review → Mandi settings before requesting live APMC prices.", { needsMandiSetup: true }) };
   await prepareMandi(demoMode);
 
   if (call.name === "get_latest_mandi_price") {

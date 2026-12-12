@@ -51,3 +51,43 @@ export function phraseSimilarity(query: string, term: string): number {
   }
   return sum / qWords.length;
 }
+
+/**
+ * Even out spellings that sound the same when Hindi/Kannada words are written in
+ * Latin letters: cheeni/chini, pyaaz/pyaj, aaloo/alu, sakkare/sakare. Other
+ * scripts pass through unchanged.
+ */
+export function foldSpelling(word: string): string {
+  return word
+    .replace(/([a-z]{3})oes$/, "$1o") // tomatoes, potatoes
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u")
+    .replace(/z/g, "j")
+    .replace(/w/g, "v")
+    .replace(/ph/g, "f")
+    .replace(/([a-z])\1+/g, "$1");
+}
+
+/** Shortest word where one wrong letter is still clearly a misspelling. */
+const TYPO_MIN_LENGTH = 6;
+
+/**
+ * Is `a` surely the same word as `b`? Same spelling after folding, or one letter
+ * off in a long word with the same first letter. Short words are never given the
+ * benefit of the doubt: imli/idli and soda/sona are one letter apart.
+ */
+export function sameWord(a: string, b: string): boolean {
+  const x = foldSpelling(a);
+  const y = foldSpelling(b);
+  if (x === y) return true;
+  return x[0] === y[0] && Math.min(x.length, y.length) >= TYPO_MIN_LENGTH - 1 &&
+    Math.max(x.length, y.length) >= TYPO_MIN_LENGTH && levenshtein(x, y) <= 1;
+}
+
+/** Every word of `query` is surely a word of `term` ("dal chini" = "dalchini" too). */
+export function samePhrase(query: string, term: string): boolean {
+  const q = query.split(/\s+/).filter(Boolean);
+  const t = term.split(/\s+/).filter(Boolean);
+  if (!q.length || !t.length) return false;
+  return q.every((w) => t.some((x) => sameWord(w, x))) || foldSpelling(q.join("")) === foldSpelling(t.join(""));
+}
