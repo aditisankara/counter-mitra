@@ -94,6 +94,41 @@ describe("real transcripts", () => {
   it("still reads decimals", () => expect(ask("1.5 kg sugar.").quantityInBase).toBe(1.5));
 });
 
+describe("asking in a full sentence", () => {
+  it.each([
+    // Togari bele, as the speech service wrote it down.
+    ["ತೊಗರಿ ಬೆಳೆ.", "Toor dal"], ["1 ಕಿಲೋ ತೊಗರಿಬೇಳೆ.", "Toor dal"], ["ತೊಗರಿ ಬೆಲೆ ಎಷ್ಟು?", "Toor dal"],
+    ["ಅರ್ಧ ಕೆಜಿ ತೊಗರಿ ಬೀಳೆ ಬೆಲೆ ಎಷ್ಟು?", "Toor dal"], ["0.5 kg ತೊಗರಿ ಬೀಳೆ ಬೆಲೆ ಎಷ್ಟು?", "Toor dal"], ["Togari bele eshtu?", "Toor dal"],
+    ["Togari ballet.", "Toor dal"], ["1 kg Togari Bille.", "Toor dal"], ["togari bale", "Toor dal"],
+    ["ಹೆಸರು ಬೆಳೆ ಎಷ್ಟು", "Moong dal"], ["ಕಡಲೆ ಬೆಳೆ ಬೇಕು", "Chana dal"], ["ಉದ್ದಿನ ಬೆಳೆ ಕೊಡಿ", "Urad split"],
+    // Other ways to ask.
+    ["ಸಕ್ಕರೆ ಬೆಲೆ ಎಷ್ಟು?", "Sugar"], ["ಈರುಳ್ಳಿ ಎಷ್ಟು", "Onion"], ["sakkare bele eshtu", "Sugar"], ["ಬೆಲ್ಲ ಎಷ್ಟು", "Jaggery block"],
+    ["प्याज़ का भाव क्या है?", "Onion"], ["चीनी कितने की है?", "Sugar"], ["चीनी का रेट क्या है", "Sugar"], ["आलू का दाम बताओ", "Potato"],
+    ["चीनी कितना", "Sugar"], ["एक किलो चीनी कितने का है", "Sugar"], ["2 किलो आलू का रेट क्या है?", "Potato"], ["मुझे आधा किलो जीरा चाहिए", "Jeera"],
+    ["aloo ka rate kya hai", "Potato"], ["pyaaz ka bhav", "Onion"], ["2 kilo aloo ka rate", "Potato"], ["what is the rate of sugar", "Sugar"],
+    ["how much is 2 kg sugar?", "Sugar"], ["price of toor dal", "Toor dal"],
+  ])("%s -> %s", (said, name) => {
+    const r = ask(said);
+    expect([said, r.outcome, r.names]).toEqual([said, "answered", [name]]);
+  });
+  it("keeps the quantity", () => {
+    expect(ask("ಅರ್ಧ ಕೆಜಿ ತೊಗರಿ ಬೀಳೆ ಬೆಲೆ ಎಷ್ಟು?").quantityInBase).toBe(0.5);
+    expect(ask("2 किलो आलू का रेट क्या है?").quantityInBase).toBe(2);
+  });
+  it.each([["पाव किलो जीरा", 0.25], ["डेढ़ किलो आटा", 1.5], ["ढाई किलो आलू", 2.5], ["तीन किलो प्याज़", 3], ["सवा किलो चीनी", 1.25],
+    ["ಎರಡು ಕಿಲೋ ಸಕ್ಕರೆ", 2], ["ಕಾಲು ಕಿಲೋ ಜೀರಿಗೆ", 0.25], ["ಅರ್ಧ ಕಿಲೋ ಹೆಸರು ಕಾಳು", 0.5]])("%s is %s kg", (said, kg) => {
+    const r = ask(said);
+    expect([said, r.outcome, r.quantityInBase]).toEqual([said, "answered", kg]);
+  });
+  it("does not take the polite \"do\" for the number two", () => {
+    for (const said of ["चीनी दे दो", "cheeni ka rate bata do"]) expect([said, ask(said).names, ask(said).quantityInBase]).toEqual([said, ["Sugar"], null]);
+    expect(ask("दो किलो चीनी दे दो").quantityInBase).toBe(2);
+  });
+  it.each(["aloo ka rate 30 rupaye", "sugar is now 48", "ಸಕ್ಕರೆ ಬೆಲೆ 48", "cheeni ka rate 50"])("%s is still a price change", (said) => {
+    expect(parse(said, ctx).kind).toBe("update");
+  });
+});
+
 describe("things the shop does not list", () => {
   it.each([
     "oil", "tel", "तेल", "sunflower oil", "coconut oil", "mustard oil", "ghee", "doodh", "दूध", "milk", "dahi", "paneer", "butter",

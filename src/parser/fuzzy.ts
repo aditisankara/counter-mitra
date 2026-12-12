@@ -54,8 +54,8 @@ export function phraseSimilarity(query: string, term: string): number {
 
 /**
  * Even out spellings that sound the same when Hindi/Kannada words are written in
- * Latin letters: cheeni/chini, pyaaz/pyaj, aaloo/alu, sakkare/sakare. Other
- * scripts pass through unchanged.
+ * Latin letters: cheeni/chini, pyaaz/pyaj, aaloo/alu, sakkare/sakare. Kannada
+ * script gets the same treatment for vowel length.
  */
 export function foldSpelling(word: string): string {
   return word
@@ -65,7 +65,12 @@ export function foldSpelling(word: string): string {
     .replace(/z/g, "j")
     .replace(/w/g, "v")
     .replace(/ph/g, "f")
-    .replace(/([a-z])\1+/g, "$1");
+    .replace(/([a-z])\1+/g, "$1")
+    // Kannada: recognition often swaps long and short vowels (ಬೇಳೆ heard as ಬೆಳೆ).
+    // Text arrives decomposed, so a long e/i/o is the short one plus U+0CD5.
+    .replace(/\u0CD5/g, "")
+    .replace(/(?<!\u0CC6)\u0CC2/g, "\u0CC1")
+    .replace(/ಬಿಳೆ/g, "ಬೆಳೆ"); // ಬೇಳೆ (dal) is also heard as ಬೀಳೆ
 }
 
 /** Shortest word where one wrong letter is still clearly a misspelling. */
