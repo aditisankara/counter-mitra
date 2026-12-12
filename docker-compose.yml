@@ -18,4 +18,7 @@ services:
       - SARVAM_MODEL=${SARVAM_MODEL:-saaras:v4}
       - SARVAM_STT_URL=${SARVAM_STT_URL:-https://api.sarvam.ai/speech-to-text}
       - WISPRFLOW_API_KEY=${WISPRFLOW_API_KEY:-}
+      - DATABASE_URL=${DATABASE_URL:-}
+      - DEMO_SHOP_KEYS=${DEMO_SHOP_KEYS:-}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
     restart: unless-stopped
