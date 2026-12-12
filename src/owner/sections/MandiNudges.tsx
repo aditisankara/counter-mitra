@@ -23,7 +23,13 @@ interface Config {
  * risen since the owner last set its retail price, plus the one-time area setup.
  * It never changes a price — it only points the owner at items worth reviewing.
  */
-export default function MandiNudges({ onChange }: { onChange: () => void }) {
+export default function MandiNudges({
+  onChange,
+  onReviewPrice,
+}: {
+  onChange: () => void;
+  onReviewPrice: () => void;
+}) {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
@@ -81,8 +87,8 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="mandi-section">
-      <div className="card">
-        <h3>Mandi price watch</h3>
+      <details className="card mandi-setup">
+        <summary>Mandi setup</summary>
         <p className="muted">
           Flags items whose wholesale (mandi) rate has risen since you last set the
           price. It only suggests a review — your price never changes on its own.
@@ -145,11 +151,12 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
             ? ` Last checked ${new Date(cfg.lastFetchAt).toLocaleString()}.`
             : ""}
         </p>
-      </div>
+      </details>
 
-      <MandiMarket refreshKey={tick} />
+      <MandiMarket refreshKey={tick} onReviewPrice={onReviewPrice} />
 
-      <div className="card">
+      <div className="card alert-group">
+        <span className="section-kicker">Price moved</span>
         <h3>Suggested reviews{nudges.length ? ` (${nudges.length})` : ""}</h3>
         {nudges.length === 0 ? (
           <p className="muted">
@@ -161,6 +168,7 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
             {nudges.map((n) => (
               <li key={n.itemId} className="nudge">
                 <span className="nudge-text">🔼 {nudgeMessage(n)}</span>
+                <button onClick={onReviewPrice}>Review price</button>
                 <button className="secondary" onClick={() => dismiss(n.itemId)}>
                   Dismiss
                 </button>

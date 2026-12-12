@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   getMarketInsights,
   seedMandiHistoryIfEmpty,
@@ -26,7 +26,13 @@ function timingLabel(t: BuyTiming): { text: string; cls: string } | null {
  * Re-reads whenever `refreshKey` changes (bumped by the mandi config/refresh in
  * MandiNudges), so pressing "Check mandi prices now" updates these too.
  */
-export default function MandiMarket({ refreshKey }: { refreshKey: number }) {
+export default function MandiMarket({
+  refreshKey,
+  onReviewPrice,
+}: {
+  refreshKey: number;
+  onReviewPrice: () => void;
+}) {
   const [insights, setInsights] = useState<MarketInsight[] | null>(null);
   const [localTick, setLocalTick] = useState(0);
   const [seeding, setSeeding] = useState(false);
@@ -53,7 +59,8 @@ export default function MandiMarket({ refreshKey }: { refreshKey: number }) {
   const hasHistory = insights.some((it) => it.timing?.haveEnough);
 
   return (
-    <div className="card">
+    <div className="card alert-group">
+      <span className="section-kicker">Market signals</span>
       <h3>Your mandi numbers</h3>
       <p className="muted">
         Today's wholesale rate per kg, so you don't overpay a supplier. Wholesale is
@@ -67,34 +74,45 @@ export default function MandiMarket({ refreshKey }: { refreshKey: number }) {
         </p>
       ) : (
         <ul className="market-list">
-          {insights.map((it) => (
-            <li key={it.itemId} className="market-row">
-              <span className="market-item">{it.itemName}</span>
-              {it.bargain ? (
-                <span className="market-fig">
-                  <strong>₹{it.bargain.perKg}/kg</strong>
-                  <span className="muted">
-                    {" "}
-                    wholesale
-                    {it.bargain.basis === "own"
-                      ? ` · ${it.bargain.market}`
-                      : " · area average"}
-                  </span>
-                </span>
-              ) : (
-                <span className="muted">—</span>
-              )}
-              {it.cheapest && it.cheapest.deltaVsOwnPerKg != null && it.cheapest.deltaVsOwnPerKg > 0 && (
-                <span className="market-cheap">
-                  ₹{it.cheapest.deltaVsOwnPerKg}/kg cheaper at {it.cheapest.market}
-                </span>
-              )}
-              {it.timing && (() => {
-                const lbl = timingLabel(it.timing);
-                return lbl ? <span className={`market-buy ${lbl.cls}`}>{lbl.text}</span> : null;
-              })()}
-            </li>
-          ))}
+          {insights.map((it) => {
+            const timing = it.timing ? timingLabel(it.timing) : null;
+            return (
+              <Fragment key={it.itemId}>
+                {it.bargain && (
+                  <li className="market-row">
+                    <span className="signal-label">Bargaining number</span>
+                    <span className="market-item">{it.itemName}</span>
+                    <span className="market-fig">
+                      {it.itemName} mandi rate today is <strong>₹{it.bargain.perKg}/kg</strong>.
+                      Don’t overpay your supplier.
+                    </span>
+                    <span className="muted">
+                      {it.bargain.basis === "own" ? it.bargain.market : "Area average"}
+                    </span>
+                    <button onClick={onReviewPrice}>Review price</button>
+                  </li>
+                )}
+                {it.cheapest && it.cheapest.deltaVsOwnPerKg != null && it.cheapest.deltaVsOwnPerKg > 0 && (
+                  <li className="market-row">
+                    <span className="signal-label">Cheaper nearby</span>
+                    <span className="market-item">{it.itemName}</span>
+                    <span className="market-cheap">
+                      {it.cheapest.market} is ₹{it.cheapest.deltaVsOwnPerKg}/kg cheaper than your mandi.
+                    </span>
+                    <button onClick={onReviewPrice}>Review price</button>
+                  </li>
+                )}
+                {timing && (
+                  <li className="market-row">
+                    <span className="signal-label">Good time to buy</span>
+                    <span className="market-item">{it.itemName}</span>
+                    <span className={`market-buy ${timing.cls}`}>{timing.text}.</span>
+                    <button onClick={onReviewPrice}>Review price</button>
+                  </li>
+                )}
+              </Fragment>
+            );
+          })}
         </ul>
       )}
 

@@ -35,9 +35,9 @@ export const counterTour: TourStep[] = [
 // built yet. Defined here so the engine is ready; wire it into the owner screen
 // once that redesign lands (give the pillars data-tour="prices|alerts|settings").
 export const ownerTour: TourStep[] = [
-  { id: "owner-welcome", target: null, caption: "welcome", icon: "lock" },
-  { id: "owner-prices", target: "prices", caption: "price", icon: "rupee" },
-  { id: "owner-alerts", target: "alerts", caption: "price", icon: "rupee" },
-  { id: "owner-settings", target: "settings", caption: "owner", icon: "lock" },
-  { id: "owner-done", target: null, caption: "done", icon: "check" },
+  { id: "owner-welcome", target: null, caption: "ownerWelcome", icon: "lock" },
+  { id: "owner-prices", target: "prices", caption: "ownerPrices", icon: "rupee" },
+  { id: "owner-alerts", target: "alerts", caption: "ownerAlerts", icon: "rupee" },
+  { id: "owner-settings", target: "settings", caption: "ownerSettings", icon: "lock" },
+  { id: "owner-done", target: null, caption: "ownerDone", icon: "check" },
 ];

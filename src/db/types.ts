@@ -197,6 +197,22 @@ export interface MandiBaseline {
   anchoredAt: number;
 }
 
+export type OwnerLanguage = "en" | "hi" | "kn";
+
+export interface OwnerAssistantEvent {
+  id?: number;
+  at: number;
+  transcript: string;
+  language: OwnerLanguage;
+  tool: string | null;
+  status: "answered" | "clarification" | "proposed" | "confirmed" | "cancelled" | "error";
+  source: "local" | "live" | "cached" | "demo" | "none";
+  sourceDate: string | null;
+  latencyMs: number;
+  answer: string;
+  confirmed: boolean;
+}
+
 /** Single-row settings table. */
 export interface Settings {
   id: "singleton";
@@ -213,6 +229,10 @@ export interface Settings {
   ownerLockMs: number;
   /** Language to speak/show the reply in. "auto" follows the detected language. */
   replyLanguage?: "auto" | "en" | "hi" | "kn";
+  /** Fixed language for the owner voice assistant. */
+  ownerLanguage?: OwnerLanguage;
+  /** Explicitly enables labelled fixture data for hackathon demonstrations. */
+  ownerDemoMode?: boolean;
   /** Mandi nudge: the owner's state (as Agmarknet spells it). Empty = feature off. */
   mandiState?: string;
   /** Mandi nudge: optional district filter. Empty = whole-state average. */

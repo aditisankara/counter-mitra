@@ -15,6 +15,11 @@ export type CaptionKey =
   | "price"
   | "tapGrid"
   | "owner"
+  | "ownerWelcome"
+  | "ownerPrices"
+  | "ownerAlerts"
+  | "ownerSettings"
+  | "ownerDone"
   | "done";
 
 export interface Caption {
@@ -31,6 +36,11 @@ const EN: Record<CaptionKey, Caption> = {
   price: { line: "It shows and says the price — only from your list, never a guess." },
   tapGrid: { line: "No internet? Tap the item here instead." },
   owner: { line: "Tap Owner to set a PIN. Prices are set here — no one else can change them." },
+  ownerWelcome: { line: "Owner mode keeps your prices, market alerts, and shop settings in one protected place." },
+  ownerPrices: { line: "Prices shows your catalogue and anything helpers asked for that Counter Mitra did not know." },
+  ownerAlerts: { line: "Alerts turns mandi rates into useful signals: what to bargain for, where it is cheaper, and when to buy." },
+  ownerSettings: { line: "Settings holds reply language, your PIN, backups, price history, and this walk-through." },
+  ownerDone: { line: "That is owner mode: set prices, review alerts, and keep the shop configured." },
   done: { line: "You're ready. Hold, speak, hear the price." },
 };
 
@@ -42,6 +52,11 @@ const HI: Record<CaptionKey, Caption> = {
   price: { line: "यह दाम दिखाता और बोलता है — सिर्फ़ आपकी सूची से, अंदाज़ा नहीं।" },
   tapGrid: { line: "इंटरनेट नहीं है? यहाँ चीज़ पर दबाओ।" },
   owner: { line: "मालिक पर दबाकर पिन लगाओ। दाम यहीं लगते हैं — कोई और नहीं बदल सकता।" },
+  ownerWelcome: { line: "मालिक मोड में आपके दाम, मंडी अलर्ट और दुकान की सेटिंग सुरक्षित रहती हैं।" },
+  ownerPrices: { line: "दाम में आपकी सूची और वे चीज़ें दिखती हैं जिन्हें सहायक ने पूछा लेकिन ऐप नहीं पहचान पाया।" },
+  ownerAlerts: { line: "अलर्ट मंडी के दाम से बताते हैं कि कहाँ मोलभाव करें, कहाँ सस्ता है और कब खरीदना ठीक है।" },
+  ownerSettings: { line: "सेटिंग में जवाब की भाषा, पिन, बैकअप, दाम का इतिहास और यह परिचय मिलता है।" },
+  ownerDone: { line: "मालिक मोड तैयार है: दाम लगाएँ, अलर्ट देखें और दुकान की सेटिंग संभालें।" },
   done: { line: "हो गया। दबाओ, बोलो, दाम सुनो।" },
 };
 
@@ -53,6 +68,11 @@ const KN: Record<CaptionKey, Caption> = {
   price: { line: "ಇದು ಬೆಲೆಯನ್ನು ತೋರಿಸುತ್ತದೆ ಮತ್ತು ಹೇಳುತ್ತದೆ — ನಿಮ್ಮ ಪಟ್ಟಿಯಿಂದ ಮಾತ್ರ, ಊಹೆ ಅಲ್ಲ." },
   tapGrid: { line: "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲವೇ? ಇಲ್ಲಿ ವಸ್ತುವನ್ನು ಒತ್ತಿ." },
   owner: { line: "ಮಾಲೀಕ ಒತ್ತಿ ಪಿನ್ ಹಾಕಿ. ಬೆಲೆಗಳನ್ನು ಇಲ್ಲಿ ಹಾಕಲಾಗುತ್ತದೆ — ಬೇರೆಯವರು ಬದಲಾಯಿಸಲಾಗದು." },
+  ownerWelcome: { line: "ಮಾಲೀಕ ಮೋಡ್ ನಿಮ್ಮ ಬೆಲೆಗಳು, ಮಾರುಕಟ್ಟೆ ಸೂಚನೆಗಳು ಮತ್ತು ಅಂಗಡಿಯ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡುತ್ತದೆ." },
+  ownerPrices: { line: "ಬೆಲೆಗಳಲ್ಲಿ ನಿಮ್ಮ ಪಟ್ಟಿ ಮತ್ತು ಸಹಾಯಕರು ಕೇಳಿದರೂ ಗುರುತಿಸಲಾಗದ ವಸ್ತುಗಳು ಕಾಣಿಸುತ್ತವೆ." },
+  ownerAlerts: { line: "ಸೂಚನೆಗಳು ಮಂಡಿ ದರದಿಂದ ಎಲ್ಲಿ ಚೌಕಾಸಿ ಮಾಡಬೇಕು, ಎಲ್ಲಿ ಕಡಿಮೆ ಮತ್ತು ಯಾವಾಗ ಖರೀದಿಸಬೇಕು ಎಂದು ತಿಳಿಸುತ್ತವೆ." },
+  ownerSettings: { line: "ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಉತ್ತರದ ಭಾಷೆ, ಪಿನ್, ಬ್ಯಾಕಪ್, ಬೆಲೆ ಇತಿಹಾಸ ಮತ್ತು ಈ ಪರಿಚಯ ಇವೆ." },
+  ownerDone: { line: "ಮಾಲೀಕ ಮೋಡ್ ಸಿದ್ಧ: ಬೆಲೆ ಹಾಕಿ, ಸೂಚನೆ ನೋಡಿ ಮತ್ತು ಅಂಗಡಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸಿ." },
   done: { line: "ಸಿದ್ಧ. ಒತ್ತಿ, ಹೇಳಿ, ಬೆಲೆ ಕೇಳಿ." },
 };
 

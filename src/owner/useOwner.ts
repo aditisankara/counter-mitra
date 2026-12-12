@@ -10,6 +10,8 @@ export interface OwnerApi {
   setPin: (pin: string) => Promise<void>;
   /** Try to unlock with a PIN. Returns success. */
   unlock: (pin: string) => Promise<boolean>;
+  /** Clear a forgotten PIN after a valid local backup has been restored. */
+  recoverFromBackup: () => Promise<void>;
   lock: () => void;
   /** Reset the inactivity auto-lock timer (call on owner interaction). */
   touch: () => void;
@@ -73,5 +75,16 @@ export function useOwner(): OwnerApi {
     [armTimer],
   );
 
-  return { ready, hasPin, unlocked, setPin, unlock, lock, touch };
+  const recoverFromBackup = useCallback(async () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    await db.settings.update("singleton", {
+      ownerPinHash: null,
+      ownerPinSalt: null,
+    });
+    setUnlocked(false);
+    setHasPin(false);
+  }, []);
+
+  return { ready, hasPin, unlocked, setPin, unlock, recoverFromBackup, lock, touch };
 }

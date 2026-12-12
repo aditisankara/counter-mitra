@@ -371,11 +371,52 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pin-note { font-size: 12px; margin-top: 10px; }
 
 .owner { padding-bottom: 24px; }
-.owner-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; }
-.owner-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
-.owner-tabs button { white-space: nowrap; padding: 10px 14px; }
+.owner-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 4px -14px 12px; padding: 16px 18px;
+  background: var(--accent); color: var(--accent-ink);
+}
+.owner-bar > div { display: grid; gap: 2px; }
+.owner-bar strong { font-size: 22px; }
+.owner-eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+.owner-lock { background: rgba(255,255,255,.14); color: inherit; border-color: rgba(255,255,255,.35); }
+.owner-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-bottom: 8px; }
+.owner-tabs button { white-space: nowrap; padding: 12px 14px; }
 .owner-tabs button.active { background: var(--accent); color: var(--accent-ink); border: none; font-weight: 700; }
 .owner-body { margin-top: 10px; }
+.owner-stack { display: grid; gap: 14px; }
+.owner-stack .card { margin: 0; }
+.owner-stack h2, .settings-pillar h2 { margin: 3px 0 12px; }
+.section-kicker, .signal-label { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.owner-missing-card { background: #fff8e7; border-color: #ead6a8; }
+.owner-disclosure summary, .mandi-setup summary { cursor: pointer; font-weight: 750; }
+.owner-lock-screen { padding: 12px 0 28px; text-align: center; }
+.forgot-pin { background: transparent; border: 0; color: var(--accent); text-decoration: underline; }
+
+.reply-language-hero {
+  display: grid; grid-template-columns: 1fr auto; gap: 12px;
+  background: var(--accent); color: var(--accent-ink);
+  border-radius: var(--radius); padding: 20px; margin: 14px 0;
+}
+.reply-language-copy h2 { margin: 4px 0; }
+.reply-language-copy p { margin: 0; opacity: .86; }
+.reply-language-hero .section-kicker { color: inherit; opacity: .75; }
+.language-switch { width: 54px; height: 31px; border-radius: 999px; padding: 3px; background: rgba(255,255,255,.25); border-color: rgba(255,255,255,.45); }
+.language-switch span { display: block; width: 23px; height: 23px; border-radius: 50%; background: white; transition: transform .18s ease; }
+.language-switch.on span { transform: translateX(21px); }
+.language-chips { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.language-chips button { background: rgba(255,255,255,.14); color: inherit; border-color: rgba(255,255,255,.35); }
+.language-chips button.active { background: white; color: var(--accent); }
+.language-help { grid-column: 1 / -1; margin: 0; color: inherit; opacity: .75; font-size: 12px; }
+.language-pack-setting label { display: grid; gap: 6px; font-weight: 650; }
+.language-pack-setting select { width: 100%; padding: 11px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; }
+.settings-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.settings-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--card); color: var(--ink); text-align: left; }
+.settings-row:last-child { border-bottom: 0; }
+.settings-row > span:first-child { display: grid; gap: 3px; }
+.settings-row small { color: var(--muted); font-size: 12px; }
+.settings-row > span:last-child { color: var(--muted); font-size: 26px; }
+.settings-back { background: transparent; color: var(--accent); border: 0; padding-left: 0; }
 .lang-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
 .lang-picker label { display: flex; align-items: center; gap: 8px; }
 .lang-picker select { padding: 8px 10px; font-size: 15px; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
@@ -428,6 +469,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hist-meta { font-size: 12px; }
 
 .mandi-section { display: grid; gap: 14px; }
+.mandi-setup { order: 3; }
+.alert-group { margin: 0; }
 .mandi-section h3 { margin: 0 0 8px; }
 .mandi-section .field { display: block; font-size: 13px; color: var(--muted); margin: 10px 0; }
 .mandi-section .field input, .mandi-section .field select {
@@ -447,6 +490,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   display: grid; gap: 2px; padding: 12px;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
 }
+.market-row button { justify-self: start; margin-top: 8px; }
 .market-item { font-size: 16px; font-weight: 600; color: var(--ink); }
 .market-fig { font-size: 15px; }
 .market-fig strong { color: var(--ink); }
@@ -457,3 +501,36 @@ button:disabled { opacity: 0.5; cursor: default; }
 .market-buy.buy-normal { color: var(--muted); font-weight: 400; }
 .market-demo { margin-top: 12px; display: grid; gap: 6px; }
 .market-demo .muted { font-size: 13px; }
+
+/* Owner Assistant: the primary, voice-first action above the management tabs. */
+.owner-assistant {
+  margin: 14px auto 16px; width: min(720px, calc(100% - 24px)); padding: 18px;
+  color: #f8fff9; background: radial-gradient(circle at 100% 0, #29694e 0, #123c30 48%, #0b2d25 100%);
+  border: 1px solid #4c8d70; border-radius: 22px; box-shadow: 0 14px 35px rgba(7, 36, 29, .22);
+}
+.owner-assistant h1 { margin: 2px 0 0; font-size: clamp(26px, 6vw, 36px); letter-spacing: -.04em; }
+.owner-assistant .section-kicker { color: #9ee4bd; }
+.owner-assistant-top, .assistant-source, .owner-assistant-confirm { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.assistant-demo { padding: 6px 9px; border-radius: 999px; color: #182416; background: #f7d86f; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.owner-assistant-prompt { margin: 10px 0 14px; color: #c7dfd2; font-size: 14px; }
+.owner-assistant-languages { display: flex; gap: 6px; margin-bottom: 10px; }
+.owner-assistant-languages button { min-height: 34px; padding: 6px 10px; color: #d8eee2; background: transparent; border-color: #618e79; }
+.owner-assistant-languages button.active { color: #102b21; background: #a9eac3; border-color: #a9eac3; }
+.owner-assistant-input { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.owner-assistant-input input { min-width: 0; padding: 13px 14px; border: 1px solid #6e9886; border-radius: 12px; color: #10271f; background: #f5fbf7; font-size: 16px; }
+.owner-assistant-input button { background: #a9eac3; color: #102b21; border: 0; font-weight: 800; }
+.owner-assistant-mic { width: 100%; min-height: 52px; margin-top: 9px; color: white; background: #216c4e; border: 1px solid #68b58e; font-weight: 750; }
+.owner-assistant-mic.listening { background: #9f2d35; border-color: #ff9da3; animation: pulse 1s infinite; }
+.owner-assistant-answer { margin-top: 12px; padding: 14px; color: #163027; background: #f8fff9; border-radius: 14px; }
+.owner-assistant-answer.error { border: 2px solid #d65959; }
+.owner-assistant-answer small { display: block; color: #667a70; margin-bottom: 5px; }
+.owner-assistant-answer p { margin: 0; font-size: 17px; line-height: 1.45; }
+.assistant-source { justify-content: flex-start; margin-top: 10px; color: #51675d; font-size: 11px; font-weight: 800; letter-spacing: .06em; }
+.assistant-source time { font-weight: 500; letter-spacing: 0; }
+.owner-assistant-confirm { flex-wrap: wrap; margin-top: 10px; }
+.owner-assistant-confirm button.primary { color: #102b21; background: #a9eac3; border: 0; }
+.owner-assistant-confirm small { flex-basis: 100%; color: #c7dfd2; }
+.assistant-options { margin-top: 11px; color: #c7dfd2; font-size: 13px; }
+.assistant-options label { display: block; margin: 10px 0; }
+.assistant-options button { color: #d8eee2; background: transparent; border-color: #618e79; }
+@media (max-width: 520px) { .owner-assistant { margin-top: 8px; padding: 15px; border-radius: 18px; } .owner-assistant-prompt { font-size: 12px; } }

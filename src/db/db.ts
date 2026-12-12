@@ -8,6 +8,7 @@ import type {
   MandiPrice,
   MandiPricePoint,
   MissingItem,
+  OwnerAssistantEvent,
   PriceChange,
   Settings,
 } from "./types";
@@ -28,6 +29,7 @@ export class CounterMitraDB extends Dexie {
   mandiBaselines!: Table<MandiBaseline, number>;
   mandiMarketPrices!: Table<MandiMarketPrice, [string, string]>;
   mandiPriceHistory!: Table<MandiPricePoint, number>;
+  ownerAssistantEvents!: Table<OwnerAssistantEvent, number>;
 
   constructor(name = "counter-mitra") {
     super(name);
@@ -55,6 +57,9 @@ export class CounterMitraDB extends Dexie {
       // Append-only daily series; one row per (commodity, date) — deduped on write.
       mandiPriceHistory: "++id, [commodity+date], commodity, fetchedAt",
     });
+    this.version(4).stores({
+      ownerAssistantEvents: "++id, at, tool, status, source",
+    });
   }
 }
 
@@ -69,6 +74,8 @@ export const DEFAULT_SETTINGS: Settings = {
   confidenceThreshold: 0.62,
   ownerLockMs: 5 * 60 * 1000,
   replyLanguage: "auto",
+  ownerLanguage: "en",
+  ownerDemoMode: false,
   schemaVersion: 1,
 };
 
