@@ -73,6 +73,45 @@ export function encodeWav(
   return buffer;
 }
 
+/** One 16-bit sample as 8-bit G.711 mu-law, the format phone calls use. */
+export function muLaw(sample: number): number {
+  const sign = sample < 0 ? 0x80 : 0;
+  const s = Math.min(32635, Math.abs(sample)) + 132;
+  let exponent = 7;
+  for (let mask = 0x4000; exponent > 0 && !(s & mask); mask >>= 1) exponent--;
+  return ~(sign | (exponent << 4) | ((s >> (exponent + 3)) & 0x0f)) & 0xff;
+}
+
+/** Like encodeWav but mu-law: half the bytes to upload, same clarity for speech. */
+export function encodeMuLawWav(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE): ArrayBuffer {
+  const size = samples.length;
+  const pad = size & 1; // RIFF chunks have an even length
+  const buffer = new ArrayBuffer(58 + size + pad);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 50 + size + pad, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 18, true);
+  view.setUint16(20, 7, true); // mu-law
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  view.setUint16(36, 0, true);
+  writeStr(38, "fact");
+  view.setUint32(42, 4, true);
+  view.setUint32(46, size, true);
+  writeStr(50, "data");
+  view.setUint32(54, size, true);
+  for (let i = 0; i < size; i++) view.setUint8(58 + i, muLaw(Math.trunc(floatToInt16(samples[i]))));
+  return buffer;
+}
+
 /** Base64-encode an ArrayBuffer (works in browser and Node). */
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);

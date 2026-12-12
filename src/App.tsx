@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { requestPersistentStorage } from "./db/db";
 import { seedIfEmpty } from "./db/seed";
 import { maybeRefreshMandi } from "./mandi/mandiData";
-import LabPage from "./lab/LabPage";
 import CounterScreen from "./counter/CounterScreen";
-import OwnerMode from "./owner/OwnerMode";
 import PageHead from "./components/PageHead";
+
+// Only the counter loads up front. The rest is fetched once the counter is usable,
+// so it is also there offline.
+const loadOwner = () => import("./owner/OwnerMode");
+const loadLab = () => import("./lab/LabPage");
+const OwnerMode = lazy(loadOwner);
+const LabPage = lazy(loadLab);
 
 // The counter is the helper's default screen. Lab + Owner are secondary.
 type View = "counter" | "lab" | "owner";
@@ -30,9 +35,10 @@ export default function App() {
     void seedIfEmpty()
       .finally(() => setSeeded(true))
       .then(() => maybeRefreshMandi());
+    const prefetch = window.setTimeout(() => { void loadOwner().catch(() => undefined); }, 4000);
     const onHash = () => { setView(currentView()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return () => { window.clearTimeout(prefetch); window.removeEventListener("hashchange", onHash); };
   }, []);
 
   if (!seeded) return null;
@@ -40,13 +46,15 @@ export default function App() {
   return (
     <div className="app">
       {view === "counter" && <CounterScreen />}
-      {view === "lab" && (
-        <div className="page wide">
-          <PageHead title="Lab" onBack={goCounter} />
-          <LabPage />
-        </div>
-      )}
-      {view === "owner" && <OwnerMode onExit={goCounter} />}
+      <Suspense fallback={<p className="page muted">Loading…</p>}>
+        {view === "lab" && (
+          <div className="page wide">
+            <PageHead title="Lab" onBack={goCounter} />
+            <LabPage />
+          </div>
+        )}
+        {view === "owner" && <OwnerMode onExit={goCounter} />}
+      </Suspense>
     </div>
   );
 }

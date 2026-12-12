@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getSettings } from "../db/db";
 import { makeAdapter } from "../recognition";
+import { fetchEngines } from "../speech/engines";
 
 const STT_LABEL: Record<string, string> = {
   sarvam: "Sarvam",
@@ -25,15 +26,8 @@ export default function EngineBadge() {
       const primary = makeAdapter(s.recognitionAdapter);
       const id = (await primary.isAvailable()) ? primary.id : "web-speech";
       if (!cancelled) setStt(id);
-      try {
-        const res = await fetch("/api/health");
-        const data = res.ok
-          ? ((await res.json()) as { engines?: { tts?: { configured?: boolean } } })
-          : null;
-        if (!cancelled) setTts(data?.engines?.tts?.configured ? "Sarvam" : "Device");
-      } catch {
-        if (!cancelled) setTts("Device");
-      }
+      const engines = await fetchEngines();
+      if (!cancelled) setTts(engines?.tts?.configured ? "Sarvam" : "Device");
     })();
     return () => {
       cancelled = true;

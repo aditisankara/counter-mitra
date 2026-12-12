@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrayBufferToBase64, downsample, encodeWav } from "./wav";
+import { arrayBufferToBase64, downsample, encodeMuLawWav, encodeWav, muLaw } from "./wav";
 
 describe("downsample", () => {
   it("returns input unchanged when target >= input rate", () => {
@@ -45,5 +45,21 @@ describe("arrayBufferToBase64", () => {
     const bytes = new Uint8Array([72, 105]); // "Hi"
     const b64 = arrayBufferToBase64(bytes.buffer);
     expect(b64).toBe("SGk=");
+  });
+});
+
+describe("encodeMuLawWav", () => {
+  it("matches the G.711 reference values", () => {
+    expect([0, 1000, -1000, 32767, -32768].map(muLaw)).toEqual([0xff, 0xce, 0x4e, 0x80, 0x00]);
+  });
+  it("is about half the size, with a correct header and even length", () => {
+    const samples = new Float32Array(1601).fill(0.2);
+    const buf = encodeMuLawWav(samples);
+    const view = new DataView(buf);
+    expect(buf.byteLength % 2).toBe(0);
+    expect(view.getUint32(4, true)).toBe(buf.byteLength - 8);
+    expect(view.getUint16(20, true)).toBe(7);
+    expect(view.getUint32(54, true)).toBe(1601);
+    expect(buf.byteLength).toBeLessThan(encodeWav(samples).byteLength * 0.52);
   });
 });

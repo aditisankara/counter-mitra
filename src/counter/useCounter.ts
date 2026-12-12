@@ -16,6 +16,7 @@ import {
 } from "../recognition";
 import { Speaker, warmUpVoices } from "../speech/speak";
 import { Narrator } from "../speech/narrator";
+import { rememberedEngines } from "../speech/engines";
 import {
   isRetry,
   resolveForItem,
@@ -112,11 +113,21 @@ export function useCounter(): CounterApi {
 
       // Pick the configured engine, falling back to browser Web Speech.
       const primary = makeAdapter(settings.recognitionAdapter);
-      const usable = (await primary.isAvailable())
-        ? primary
-        : makeAdapter("web-speech");
-      adapterRef.current = usable;
-      setEngineLabel(usable.label);
+      const use = (available: boolean) => {
+        const usable = available ? primary : makeAdapter("web-speech");
+        adapterRef.current = usable;
+        setEngineLabel(usable.label);
+      };
+      // Start with the engine that worked last time and confirm in the background;
+      // only a first visit has to wait for the backend.
+      const check = primary.isAvailable();
+      if (primary.id === "sarvam" && rememberedEngines()?.sarvam?.hasKey) {
+        // Offline the check fails too, so only switch when there is a connection.
+        use(true);
+        void check.then((ok) => { if (!ok && navigator.onLine) use(false); });
+      } else {
+        use(await check);
+      }
       setItems(allItems);
       llmAvailable().then((v) => (llmReadyRef.current = v));
       setReady(true);

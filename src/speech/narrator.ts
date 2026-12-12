@@ -1,5 +1,6 @@
 import { Speaker } from "./speak";
 import { speakSarvam, stopTts, ttsAvailable } from "./tts";
+import { rememberedEngines } from "./engines";
 
 /**
  * Speaks the reply with Sarvam's regional voice when available (so Kannada/Hindi
@@ -15,6 +16,7 @@ export class Narrator {
   ) {}
 
   async init(): Promise<void> {
+    this.sarvamOk = Boolean(rememberedEngines()?.tts?.configured);
     this.sarvamOk = await ttsAvailable(this.baseUrl);
   }
 
