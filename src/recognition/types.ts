@@ -23,6 +23,8 @@ export interface StartOptions {
    * audio engines may pass the whole list. Empty = engine default/autodetect.
    */
   languages?: string[];
+  /** Autodetect engines: use this one if what comes back is in some other language's letters. */
+  expect?: string;
   signal?: AbortSignal;
 }
 

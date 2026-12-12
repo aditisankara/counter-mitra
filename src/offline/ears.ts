@@ -4,9 +4,9 @@
 import type { Item } from "../db/types";
 import { getFile, isSaved, modelFiles, voiceFiles, type ModelLanguage } from "./files";
 import type { Heard } from "./model";
-import { shopPhrases } from "./phrases";
+import { counterSentences, ownerSentences } from "./phrases";
 import { loadVoice } from "./voice";
-import type { Ask, Reply } from "./worker";
+import type { Ask, Reply, Speaker } from "./worker";
 
 export type EarsState = "off" | "getting" | "ready" | "failed";
 
@@ -73,7 +73,11 @@ function ask(body: AskBody): Promise<Heard | undefined> {
 const modelFor = (language: string): ModelLanguage => (language === "kn" ? "kn" : "hi");
 
 function sendPhrases(language: ModelLanguage): Promise<unknown> {
-  return ask({ do: "phrases", phrases: Object.fromEntries([language, "en"].map((l) => [l, shopPhrases(items, l)])) });
+  const both = [language, "en"];
+  return ask({ do: "phrases", phrases: {
+    helper: Object.fromEntries(both.map((l) => [l, counterSentences(items, l)])),
+    owner: Object.fromEntries(both.map((l) => [l, ownerSentences(items, l)])),
+  } });
 }
 
 /**
@@ -120,10 +124,10 @@ async function saveTheRest(language: string): Promise<void> {
 }
 
 /** `audio`: 16 kHz mono. Rejects if not ready. */
-export async function hear(audio: Float32Array): Promise<Heard> {
+export async function hear(audio: Float32Array, who: Speaker = "helper"): Promise<Heard> {
   if (!loaded) throw new Error("offline voice is not ready");
   await loaded.done;
-  const heard = await ask({ do: "listen", audio }).catch((e) => {
+  const heard = await ask({ do: "listen", audio, who }).catch((e) => {
     if (!worker) void prepareOffline(language, items).catch(() => undefined); // ready for the next question
     throw e;
   });

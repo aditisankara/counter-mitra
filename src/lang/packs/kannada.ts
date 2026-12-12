@@ -1,3 +1,4 @@
+import { KANNADA_NUMBERS } from "../numberWords";
 import type { LangPack } from "../types";
 
 // Kannada interpretation pack (ಕನ್ನಡ).
@@ -26,6 +27,7 @@ export const kannadaPack: LangPack = {
   // Number words in BOTH native script and romanised form (the STT may return
   // either). Digits-first keeps this small. VERIFY all romanisations.
   numberWords: {
+    ...KANNADA_NUMBERS,
     "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5,
     "ಆರು": 6, "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
     "ಹನ್ನೊಂದು": 11, "ಹನ್ನೆರಡು": 12, "ಹದಿಮೂರು": 13, "ಹದಿನಾಲ್ಕು": 14,
@@ -33,7 +35,7 @@ export const kannadaPack: LangPack = {
     "ಹತ್ತೊಂಬತ್ತು": 19, "ಇಪ್ಪತ್ತು": 20, "ಮೂವತ್ತು": 30, "ನಲವತ್ತು": 40,
     "ಐವತ್ತು": 50, "ಅರವತ್ತು": 60, "ಎಪ್ಪತ್ತು": 70, "ಎಂಬತ್ತು": 80,
     "ತೊಂಬತ್ತು": 90, "ನೂರು": 100,
-    "ನೂರ": 100, "ಇನ್ನೂರು": 200, "ಇನ್ನೂರ": 200, "ಮುನ್ನೂರು": 300, "ಮುನ್ನೂರ": 300, "ನಾನೂರು": 400, "ಐನೂರು": 500, "ಐನೂರ": 500, // VERIFY
+    "ನೂರ": 100, "ಇನ್ನೂರು": 200, "ಇನ್ನೂರ": 200, "ಮುನ್ನೂರು": 300, "ಮುನ್ನೂರ": 300, "ನಾನೂರು": 400, "ಐನೂರು": 500, "ಐನೂರ": 500, "ಸಾವಿರ": 1000, "ಸಾವಿರದ": 1000, "ನೂರಾ": 100, // VERIFY
     ondu: 1, eradu: 2, mooru: 3, naalku: 4, aidu: 5, aaru: 6, elu: 7,
     entu: 8, ombattu: 9, hattu: 10, ippattu: 20, aivattu: 50, nooru: 100, // VERIFY
   },

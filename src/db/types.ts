@@ -37,6 +37,30 @@ export interface PriceChange {
   source: "seed" | "owner-voice" | "owner-typed" | "import";
 }
 
+/**
+ * Stock that came in, as the owner told it: not a live count. Over time this shows
+ * how fast each item goes, from when it was bought again and how much.
+ */
+export interface Restock {
+  id?: number;
+  itemId: number;
+  /** Kept with the note, so it still reads right if the item is renamed or removed. */
+  itemName: string;
+  /** In the item's own unit. */
+  quantity: number;
+  baseUnit: BaseUnit;
+  /** What it cost for one unit, if the owner said. */
+  cost: number | null;
+  /** The selling price at the time, for one unit. */
+  priceThen: number;
+  /** The day it came in. Epoch ms. */
+  at: number;
+  /** When it was written down. */
+  notedAt: number;
+  /** The owner's words. */
+  said: string;
+}
+
 export type LookupOutcome =
   | "answered" // a single price was spoken/shown
   | "multiple" // several variants offered as buttons

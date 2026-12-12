@@ -17,9 +17,11 @@ const ask = (said: string) => resolveLookup(parse(said, ctx), items, defaultPack
 
 describe("the sentences offline voice listens for", () => {
   // One piece per letter, so every sentence can be spelled.
-  const words = { openers: ["anna"], amounts: ["half kilo"], items: ["rava", "idli rava"], questions: ["eshtu"] };
+  const shape = { start: [0, 1, 2], parts: [
+    { words: ["anna"], then: [1, 2] }, { words: ["half kilo"], then: [2] }, { words: ["rava", "idli rava"], then: [3], end: true }, { words: ["eshtu"], then: [], end: true },
+  ] };
   const vocab = ["<pad>", "▁", ..."abcdefghijklmnopqrstuvwxyz", "▁rava", "ra", "va"];
-  const g = new Grammar(arrangePieces(vocab), words);
+  const g = new Grammar(arrangePieces(vocab), shape);
   const reads = (text: string) => {
     let at: GrammarState | null = g.start;
     for (const ch of text.replace(/ /g, "▁")) {

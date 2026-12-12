@@ -40,6 +40,9 @@ export class SarvamAdapter implements RecognitionAdapter {
   }
 }
 
+/** Any Indian script except Devanagari and Kannada. */
+const OTHER_LETTERS = /[\u0980-\u0c7f\u0d00-\u0dff\u0600-\u06ff]/;
+
 /** Sarvam usually takes about a second. */
 const HELP_AFTER_MS = 1400;
 const BACKUP_AFTER_MS = 5000;
@@ -50,6 +53,7 @@ let smallWorks = true;
 class SarvamController implements RecognitionController {
   private recorder = new PushToTalkRecorder();
   private languages?: string[];
+  private expect?: string;
 
   constructor(
     private readonly baseUrl: string,
@@ -59,6 +63,7 @@ class SarvamController implements RecognitionController {
 
   async start(opts: StartOptions = {}): Promise<void> {
     this.languages = opts.languages;
+    this.expect = opts.expect;
     await this.recorder.start();
   }
 
@@ -88,12 +93,12 @@ class SarvamController implements RecognitionController {
       : "unknown";
 
     const started = performance.now();
-    const send = async (audio: string, mime: string): Promise<Response> => {
+    const send = async (audio: string, mime: string, lang = language): Promise<Response> => {
       try {
         return await fetch(`${this.baseUrl}/api/sarvam`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audio, mime, language, mode: this.sttMode }),
+          body: JSON.stringify({ audio, mime, language: lang, mode: this.sttMode }),
           // With a backup ready there is no reason to wait long on a bad line.
           signal: this.backup && earsReady() ? AbortSignal.timeout(BACKUP_AFTER_MS) : undefined,
         });
@@ -114,6 +119,12 @@ class SarvamController implements RecognitionController {
         res = await plain();
         if (res.ok && ((await res.clone().json()) as { text?: string }).text?.trim()) smallWorks = false;
       }
+    }
+    // Short words are sometimes written in another language's letters ("બેસન" for
+    // "बेसन"), which no item name matches. Ask again for the language in use.
+    if (this.expect && language === "unknown" && res.ok && OTHER_LETTERS.test(((await res.clone().json()) as { text?: string }).text ?? "")) {
+      const again = rec.small && smallWorks ? await send(rec.small.base64, rec.small.mime, toBcp47(this.expect)) : await send(rec.base64, "audio/wav", toBcp47(this.expect));
+      if (again.ok) res = again;
     }
     const elapsedMs = Math.round(performance.now() - started);
 

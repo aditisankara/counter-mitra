@@ -281,7 +281,7 @@ export function useCounter(): CounterApi {
       // used to mis-transcribe). Browser Web Speech can't auto-detect, so it
       // still gets the pack's language.
       const langs = adapter.mode === "audio" ? undefined : langsRef.current;
-      await controller.start({ languages: langs });
+      await controller.start({ languages: langs, expect: replyLanguageFor(replyLangRef.current, null, pickedLangRef.current) });
       // Released before the mic opened (a quick tap): don't get stuck listening.
       if (controllerRef.current !== controller) {
         controller.cancel();

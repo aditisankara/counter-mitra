@@ -4,7 +4,7 @@ import type { Item } from "../db/types";
 import { localName, rupees, searchItems } from "./search";
 
 /** Search box + plain list of items. Used by the counter and by owner mode. */
-export default function ItemSearchList({ items, onPick }: { items: Item[]; onPick: (item: Item) => void }) {
+export default function ItemSearchList({ items, onPick, note }: { items: Item[]; onPick: (item: Item) => void; note?: (item: Item) => string | undefined }) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => searchItems(items, query), [items, query]);
   return (
@@ -28,7 +28,7 @@ export default function ItemSearchList({ items, onPick }: { items: Item[]; onPic
       <div className="item-list">
         {shown.map((it) => (
           <button key={it.id} className="item-row" onClick={() => onPick(it)}>
-            <span className="item-name">{it.name}{localName(it) && <small>{localName(it)}</small>}</span>
+            <span className="item-name">{it.name}{localName(it) && <small>{localName(it)}</small>}{note?.(it) && <small className="item-note">{note(it)}</small>}</span>
             <span className="item-price">{rupees(it.pricePerUnit)}<small>/{it.baseUnit}</small></span>
           </button>
         ))}

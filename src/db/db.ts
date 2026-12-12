@@ -10,6 +10,7 @@ import type {
   MissingItem,
   OwnerAssistantEvent,
   PriceChange,
+  Restock,
   Settings,
 } from "./types";
 
@@ -21,6 +22,7 @@ import type {
 export class CounterMitraDB extends Dexie {
   items!: Table<Item, number>;
   priceHistory!: Table<PriceChange, number>;
+  restocks!: Table<Restock, number>;
   lookups!: Table<LookupLog, number>;
   missing!: Table<MissingItem, number>;
   labClips!: Table<LabClip, number>;
@@ -60,6 +62,8 @@ export class CounterMitraDB extends Dexie {
     this.version(4).stores({
       ownerAssistantEvents: "++id, at, tool, status, source",
     });
+    // v5 adds the owner's notes of stock coming in.
+    this.version(5).stores({ restocks: "++id, itemId, at" });
   }
 }
 
@@ -74,7 +78,6 @@ export const DEFAULT_SETTINGS: Settings = {
   confidenceThreshold: 0.62,
   ownerLockMs: 5 * 60 * 1000,
   replyLanguage: "auto",
-  ownerLanguage: "en",
   ownerDemoMode: false,
   schemaVersion: 1,
 };

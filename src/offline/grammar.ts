@@ -1,5 +1,5 @@
-// The sentences people say at a counter: [brother,] [how much] item [question]. Built from
-// the shop's own list, so a new item is understood as soon as it is added.
+// The sentences people say, built from the shop's own list, so a new item is
+// understood as soon as it is added. See phrases.ts for the sentences themselves.
 
 interface Node { next: Map<string, Node>; end?: boolean }
 const node = (): Node => ({ next: new Map() });
@@ -14,7 +14,10 @@ function add(root: Node, text: string): void {
   n.end = true;
 }
 
-const OPENER = 0, AMOUNT = 1, ITEM = 2, QUESTION = 3;
+/** One slot in a sentence: what can be said there, and which slots may follow. */
+export interface Part { words: string[]; then: number[]; /** The sentence may stop here. */ end?: boolean }
+export interface SentenceShape { parts: Part[]; start: number[] }
+
 /** Every place in the sentence we could be at. */
 export type GrammarState = { part: number; at: Node }[];
 
@@ -40,16 +43,14 @@ export class Grammar {
   readonly start: GrammarState;
   private readonly roots: Node[];
 
-  constructor(private readonly pieces: Pieces, words: { openers: string[]; amounts: string[]; items: string[]; questions: string[] }) {
-    const build = (list: string[]) => { const r = node(); list.forEach((t) => t.trim() && add(r, t)); return r; };
-    this.roots = [words.openers, words.amounts, words.items, words.questions].map(build);
+  constructor(private readonly pieces: Pieces, private readonly shape: SentenceShape) {
+    this.roots = shape.parts.map((p) => { const r = node(); p.words.forEach((t) => t.trim() && add(r, t)); return r; });
     // The model marks the start of every word except the first.
-    this.start = this.letter([OPENER, AMOUNT, ITEM].map((part) => ({ part, at: this.roots[part] })), "▁");
+    this.start = this.letter(shape.start.map((part) => ({ part, at: this.roots[part] })), "▁");
   }
 
-  /** An item has been named in full. */
   canEnd(state: GrammarState): boolean {
-    return state.some((s) => s.part >= ITEM && s.at.end);
+    return state.some((s) => this.shape.parts[s.part].end && s.at.end);
   }
 
   private letter(state: GrammarState, ch: string): GrammarState {
@@ -57,9 +58,8 @@ export class Grammar {
     for (const { part, at } of state) {
       const n = at.next.get(ch);
       if (n) out.push({ part, at: n });
-      // After an opener comes an amount or straight away an item.
-      const then = !at.end || part === QUESTION ? [] : part === OPENER ? [AMOUNT, ITEM] : [part + 1];
-      for (const q of then) {
+      if (!at.end) continue;
+      for (const q of this.shape.parts[part].then) {
         const m = this.roots[q].next.get(ch);
         if (m) out.push({ part: q, at: m });
       }
