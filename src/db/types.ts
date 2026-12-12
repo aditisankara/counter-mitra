@@ -136,6 +136,50 @@ export interface MandiPrice {
 }
 
 /**
+ * Latest cached wholesale price for one commodity at one market. Unlike MandiPrice
+ * (a district average, for the nudge), this keeps the per-market detail the owner
+ * features need: the bargaining number and "cheapest nearby mandi". Overwritten
+ * per (commodity, market) on each daily fetch. ₹/quintal.
+ */
+export interface MandiMarketPrice {
+  /** Canonical commodity key (see src/mandi/commodities.ts). */
+  commodity: string;
+  /** Market (mandi) name, as Agmarknet spells it. */
+  market: string;
+  /** District the market is in. */
+  district: string;
+  /** Modal (most common) wholesale price, ₹/quintal. */
+  modal: number;
+  /** Min price that day, ₹/quintal, or null. */
+  min: number | null;
+  /** Max price that day, ₹/quintal, or null. */
+  max: number | null;
+  /** Feed date (YYYY-MM-DD), or null. */
+  date: string | null;
+  /** When we fetched it (epoch ms). */
+  fetchedAt: number;
+}
+
+/**
+ * One point in the accumulated daily wholesale series for a commodity, powering
+ * "good time to buy". The live feed is today-only, so we append one representative
+ * point per commodity per feed date (deduped on write) and let history build up
+ * over days; the demo seeds ~30 days so the feature works immediately. ₹/quintal.
+ */
+export interface MandiPricePoint {
+  /** Auto-increment id. */
+  id?: number;
+  /** Canonical commodity key. */
+  commodity: string;
+  /** Representative modal price that day (mean of the day's markets), ₹/quintal. */
+  modal: number;
+  /** Feed date (YYYY-MM-DD). One row per (commodity, date). */
+  date: string;
+  /** When the point was recorded (epoch ms). */
+  fetchedAt: number;
+}
+
+/**
  * The wholesale price we anchor an item's retail price against. Re-anchored when
  * the owner changes the price or dismisses a nudge, so a nudge re-arms only on a
  * FURTHER rise. Keyed by itemId.
@@ -175,6 +219,10 @@ export interface Settings {
   mandiDistrict?: string;
   /** Mandi nudge: % rise that triggers a review flag. */
   mandiThresholdPct?: number;
+  /** Owner's own market (mandi) name, for the bargaining number + "cheaper than yours". */
+  mandiMarket?: string;
+  /** Extra districts to scan for "cheapest nearby mandi" (the feed has no geography). */
+  mandiCompareDistricts?: string[];
   /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
   mandiLastFetchAt?: number;
   /** Rupee value shown is rounded to nearest rupee for speech + display. */

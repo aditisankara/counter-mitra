@@ -66,10 +66,16 @@ app.get("/api/health", (_req, res) => {
 /**
  * POST /api/mandi  — daily wholesale (APMC/mandi) prices for the owner's area.
  * body: { state, district? }
- * resp: { date, records: [{ commodity, modalPrice }] }  (modalPrice in ₹/quintal,
- *        averaged across the district's markets per commodity)
+ * resp: {
+ *   date,
+ *   records: [{ commodity, modalPrice }],              // averaged per commodity (the nudge)
+ *   markets: [{ market, district, commodity, modal, min, max, date }]  // per-market rows
+ * }
+ * Prices are ₹/quintal. `records` is kept for the existing price-review nudge;
+ * `markets` is the raw-ish per-market detail the owner features (bargaining number,
+ * cheapest mandi, buy-timing history) need — the averaging throws it away.
  * The browser never sees the data.gov.in key. Returns 503 (no_key) when unset so
- * the app can silently skip the nudge feature.
+ * the app can silently skip the mandi features.
  */
 app.post("/api/mandi", async (req, res) => {
   if (!MANDI_ON) {
@@ -108,26 +114,43 @@ app.post("/api/mandi", async (req, res) => {
     const data = await upstream.json();
     const rows = Array.isArray(data.records) ? data.records : [];
 
-    // Average modal price per commodity across the district's markets. Field
-    // names on this resource are lowercase (commodity, modal_price, arrival_date).
+    // Field names on this resource are lowercase (commodity, market, district,
+    // modal_price, min_price, max_price, arrival_date). We build two views in one
+    // pass: `records` (averaged modal per commodity — the existing nudge), and
+    // `markets` (one row per market — the per-market detail the owner features need).
     const sums = new Map(); // commodity -> { total, n }
+    const markets = [];
     let latestDate = null;
     for (const r of rows) {
       const commodity = String(r.commodity ?? "").trim();
       const modal = Number(r.modal_price);
       if (!commodity || !Number.isFinite(modal) || modal <= 0) continue;
+
       const cur = sums.get(commodity) || { total: 0, n: 0 };
       cur.total += modal;
       cur.n += 1;
       sums.set(commodity, cur);
-      const d = r.arrival_date ?? null;
-      if (d && (!latestDate || String(d) > String(latestDate))) latestDate = String(d);
+
+      const min = Number(r.min_price);
+      const max = Number(r.max_price);
+      const date = r.arrival_date ?? null;
+      markets.push({
+        market: String(r.market ?? "").trim(),
+        district: String(r.district ?? "").trim(),
+        commodity,
+        modal,
+        min: Number.isFinite(min) && min > 0 ? min : null,
+        max: Number.isFinite(max) && max > 0 ? max : null,
+        date: date ? String(date) : null,
+      });
+
+      if (date && (!latestDate || String(date) > String(latestDate))) latestDate = String(date);
     }
     const records = [...sums.entries()].map(([commodity, { total, n }]) => ({
       commodity,
       modalPrice: Math.round(total / n),
     }));
-    return res.json({ date: latestDate, records, count: rows.length });
+    return res.json({ date: latestDate, records, markets, count: rows.length });
   } catch (err) {
     const aborted = err && err.name === "AbortError";
     return res.status(aborted ? 504 : 502).json({

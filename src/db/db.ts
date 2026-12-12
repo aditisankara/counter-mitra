@@ -4,7 +4,9 @@ import type {
   LabClip,
   LookupLog,
   MandiBaseline,
+  MandiMarketPrice,
   MandiPrice,
+  MandiPricePoint,
   MissingItem,
   PriceChange,
   Settings,
@@ -24,6 +26,8 @@ export class CounterMitraDB extends Dexie {
   settings!: Table<Settings, string>;
   mandiPrices!: Table<MandiPrice, string>;
   mandiBaselines!: Table<MandiBaseline, number>;
+  mandiMarketPrices!: Table<MandiMarketPrice, [string, string]>;
+  mandiPriceHistory!: Table<MandiPricePoint, number>;
 
   constructor(name = "counter-mitra") {
     super(name);
@@ -41,6 +45,15 @@ export class CounterMitraDB extends Dexie {
     this.version(2).stores({
       mandiPrices: "commodity, fetchedAt",
       mandiBaselines: "itemId, commodity, anchoredAt",
+    });
+    // v3 adds the per-market cache + the accumulated daily history that the three
+    // owner features (bargaining number, cheapest mandi, good-time-to-buy) read.
+    // Additive; existing stores and data are untouched.
+    this.version(3).stores({
+      // One latest row per (commodity, market) — compound unique primary key.
+      mandiMarketPrices: "&[commodity+market], commodity, fetchedAt",
+      // Append-only daily series; one row per (commodity, date) — deduped on write.
+      mandiPriceHistory: "++id, [commodity+date], commodity, fetchedAt",
     });
   }
 }

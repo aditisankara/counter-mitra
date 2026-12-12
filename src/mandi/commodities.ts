@@ -72,6 +72,32 @@ export function normalizeCommodity(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/**
+ * The distinct commodity mappings (deduped by key), in declaration order. Used to
+ * turn a feed row's commodity string into our canonical key. Order matters only
+ * where match tokens overlap (e.g. chana vs bengal-gram share tokens) — first wins,
+ * which is fine for a best-effort, flag-only/advisory feature.
+ */
+export const COMMODITY_MAPS: CommodityMap[] = (() => {
+  const seen = new Set<string>();
+  const out: CommodityMap[] = [];
+  for (const m of Object.values(COMMODITY_BY_ITEM)) {
+    if (seen.has(m.key)) continue;
+    seen.add(m.key);
+    out.push(m);
+  }
+  return out;
+})();
+
+/** Canonical key for a feed commodity string, or null if we don't track it. */
+export function keyForCommodity(commodity: string): string | null {
+  const c = normalizeCommodity(commodity);
+  for (const m of COMMODITY_MAPS) {
+    if (m.match.some((tok) => c.includes(tok))) return m.key;
+  }
+  return null;
+}
+
 /** The commodity mapping for an item name, or null if it isn't tracked. */
 export function commodityForItem(itemName: string): CommodityMap | null {
   return COMMODITY_BY_ITEM[itemName] ?? null;

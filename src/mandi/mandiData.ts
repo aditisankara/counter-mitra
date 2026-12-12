@@ -10,13 +10,23 @@ import {
   commodityForItem,
   priceForMapping,
 } from "./commodities";
+import { buildMarketCache, keyDate, type MandiMarketRow } from "./accrue";
+import { bargainNumber, type Bargain } from "./bargain";
+import { cheapestMarket, type Cheapest } from "./cheapest";
+import { buyTiming, type BuyTiming } from "./trend";
+import { samplePriceHistory } from "./fixtures/priceHistory.sample";
+import type { MandiMarketPrice, MandiPricePoint } from "../db/types";
 import { type NudgeCandidate, type Nudge, collectNudges } from "./nudge";
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
+export type { MandiMarketRow };
+
 export interface MandiFeed {
   date: string | null;
   records: { commodity: string; modalPrice: number }[];
+  /** Per-market detail (optional; older servers omit it). */
+  markets?: MandiMarketRow[];
 }
 
 /** YYYY-MM-DD for an epoch ms (local date). */
@@ -62,6 +72,24 @@ export async function cacheFeed(feed: MandiFeed, now = Date.now()): Promise<void
     fetchedAt: now,
   }));
   if (rows.length) await db.mandiPrices.bulkPut(rows);
+}
+
+/**
+ * Cache the per-market rows and accrue the daily history. Two writes:
+ *  - mandiMarketPrices: latest modal per (canonical key, market) — powers the
+ *    bargaining number and "cheapest nearby mandi".
+ *  - mandiPriceHistory: one representative point per (key, date) — the mean of
+ *    that key's markets that day. Deduped: a (key, date) already stored is skipped,
+ *    so repeated same-day fetches don't double-count and history is one row/day.
+ */
+export async function cacheMarketPrices(feed: MandiFeed, now = Date.now()): Promise<void> {
+  const markets = feed.markets ?? [];
+  if (!markets.length) return;
+  const existing = await db.mandiPriceHistory.toArray();
+  const existingKeyDates = new Set(existing.map((p) => keyDate(p.commodity, p.date)));
+  const { marketRows, points } = buildMarketCache(markets, feed.date, now, existingKeyDates);
+  if (marketRows.length) await db.mandiMarketPrices.bulkPut(marketRows);
+  if (points.length) await db.mandiPriceHistory.bulkAdd(points);
 }
 
 /**
@@ -153,6 +181,116 @@ export async function getNudges(): Promise<Nudge[]> {
   return collectNudges(candidates, threshold);
 }
 
+// ── Owner market insights (bargaining number; cheapest + timing added below) ──
+
+/** Per-item market insight shown in the owner's "Market" panel. */
+export interface MarketInsight {
+  itemId: number;
+  itemName: string;
+  baseUnit: string;
+  retailPrice: number;
+  /** Canonical commodity key. */
+  commodity: string;
+  /** Supplier bargaining number (today's wholesale ₹/kg), or null. */
+  bargain: Bargain | null;
+  /** Cheapest market in the fetched area, or null. */
+  cheapest: Cheapest | null;
+  /** Good-time-to-buy verdict from accumulated history, or null (no history yet). */
+  timing: BuyTiming | null;
+}
+
+/** Group cached market rows by canonical commodity key. */
+async function marketRowsByKey(): Promise<Map<string, MandiMarketPrice[]>> {
+  const rows = await db.mandiMarketPrices.toArray();
+  const byKey = new Map<string, MandiMarketPrice[]>();
+  for (const r of rows) {
+    const list = byKey.get(r.commodity);
+    if (list) list.push(r);
+    else byKey.set(r.commodity, [r]);
+  }
+  return byKey;
+}
+
+/** Bargaining number for one commodity key (reads the owner's own-market setting). */
+export async function getBargain(key: string): Promise<Bargain | null> {
+  const [rows, settings] = await Promise.all([
+    db.mandiMarketPrices.where("commodity").equals(key).toArray(),
+    getSettings(),
+  ]);
+  return bargainNumber(rows, settings.mandiMarket);
+}
+
+/** Cheapest market for one commodity key. */
+export async function getCheapest(key: string): Promise<Cheapest | null> {
+  const [rows, settings] = await Promise.all([
+    db.mandiMarketPrices.where("commodity").equals(key).toArray(),
+    getSettings(),
+  ]);
+  return cheapestMarket(rows, settings.mandiMarket);
+}
+
+/** Good-time-to-buy verdict for one commodity key, from accumulated history. */
+export async function getBuyTiming(key: string): Promise<BuyTiming | null> {
+  const points = await db.mandiPriceHistory.where("commodity").equals(key).toArray();
+  return buyTiming(points);
+}
+
+/**
+ * Seed ~30 days of demo history, but only when the history table is empty, so a
+ * fresh demo can show "good time to buy" immediately. Clearly demo data; real
+ * accrual (maybeRefreshMandi) takes over from there. Returns rows added (0 = skipped).
+ */
+export async function seedMandiHistoryIfEmpty(now = Date.now()): Promise<number> {
+  const count = await db.mandiPriceHistory.count();
+  if (count > 0) return 0;
+  const rows: MandiPricePoint[] = samplePriceHistory(now);
+  await db.mandiPriceHistory.bulkAdd(rows);
+  return rows.length;
+}
+
+/**
+ * Build the per-item market insights for every tracked+mapped item that has
+ * cached market data. The owner's "Market" panel renders this list.
+ */
+export async function getMarketInsights(): Promise<MarketInsight[]> {
+  const [items, settings, byKey, history] = await Promise.all([
+    db.items.toArray(),
+    getSettings(),
+    marketRowsByKey(),
+    db.mandiPriceHistory.toArray(),
+  ]);
+
+  // History grouped by key, for buy-timing.
+  const histByKey = new Map<string, MandiPricePoint[]>();
+  for (const p of history) {
+    const list = histByKey.get(p.commodity);
+    if (list) list.push(p);
+    else histByKey.set(p.commodity, [p]);
+  }
+
+  const out: MarketInsight[] = [];
+  for (const item of items) {
+    if (item.id == null) continue;
+    const map = commodityForItem(item.name);
+    if (!map) continue;
+    const rows = byKey.get(map.key);
+    const points = histByKey.get(map.key) ?? [];
+    // Show an item if it has either live market rows or accumulated history.
+    if ((!rows || !rows.length) && !points.length) continue;
+    out.push({
+      itemId: item.id,
+      itemName: item.name,
+      baseUnit: item.baseUnit,
+      retailPrice: item.pricePerUnit,
+      commodity: map.key,
+      bargain: rows ? bargainNumber(rows, settings.mandiMarket) : null,
+      cheapest: rows ? cheapestMarket(rows, settings.mandiMarket) : null,
+      timing: buyTiming(points),
+    });
+  }
+  return out;
+}
+
 export interface RefreshResult {
   ran: boolean;
   reason?: "no-state" | "fresh" | "fetch-failed";
@@ -178,6 +316,7 @@ export async function maybeRefreshMandi(
   const feed = await fetchMandiFeed(state, settings.mandiDistrict);
   if (!feed) return { ran: false, reason: "fetch-failed" };
   await cacheFeed(feed, now);
+  await cacheMarketPrices(feed, now); // per-market cache + daily history accrual
   await syncBaselines(now);
   await db.settings.update("singleton", { mandiLastFetchAt: now });
   return { ran: true };

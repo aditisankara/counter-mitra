@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { db, getSettings } from "../../db/db";
+import type { Settings } from "../../db/types";
 import { DEFAULT_MANDI_THRESHOLD_PCT } from "../../mandi/commodities";
 import {
   dismissNudge,
@@ -7,10 +8,12 @@ import {
   maybeRefreshMandi,
 } from "../../mandi/mandiData";
 import { nudgeMessage, type Nudge } from "../../mandi/nudge";
+import MandiMarket from "./MandiMarket";
 
 interface Config {
   state: string;
   district: string;
+  market: string;
   threshold: number;
   lastFetchAt: number | null;
 }
@@ -26,25 +29,28 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
   const [asOf, setAsOf] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [tick, setTick] = useState(0); // bumped on reload so MandiMarket re-reads
 
   const reload = useCallback(async () => {
     const s = await getSettings();
     setCfg({
       state: s.mandiState ?? "",
       district: s.mandiDistrict ?? "",
+      market: s.mandiMarket ?? "",
       threshold: s.mandiThresholdPct ?? DEFAULT_MANDI_THRESHOLD_PCT,
       lastFetchAt: s.mandiLastFetchAt ?? null,
     });
     setNudges(await getNudges());
     const any = await db.mandiPrices.orderBy("fetchedAt").last();
     setAsOf(any?.date ?? null);
+    setTick((t) => t + 1);
   }, []);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const saveField = async (patch: Partial<Record<string, string | number>>) => {
+  const saveField = async (patch: Partial<Settings>) => {
     await db.settings.update("singleton", patch);
     onChange();
     await reload();
@@ -104,6 +110,16 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
           />
         </label>
         <label className="field">
+          Your mandi <span className="muted">(optional)</span>
+          <input
+            type="text"
+            value={cfg.market}
+            placeholder="e.g. KR Market"
+            onChange={(e) => setCfg({ ...cfg, market: e.target.value })}
+            onBlur={(e) => saveField({ mandiMarket: e.target.value.trim() })}
+          />
+        </label>
+        <label className="field">
           Nudge me when the rate rises by
           <select
             value={cfg.threshold}
@@ -130,6 +146,8 @@ export default function MandiNudges({ onChange }: { onChange: () => void }) {
             : ""}
         </p>
       </div>
+
+      <MandiMarket refreshKey={tick} />
 
       <div className="card">
         <h3>Suggested reviews{nudges.length ? ` (${nudges.length})` : ""}</h3>
