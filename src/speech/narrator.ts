@@ -1,3 +1,4 @@
+import { note } from "../diary/diary";
 import { Speaker } from "./speak";
 import { saveVoiceForLater, speakRecorded, speakSarvam, speakSaved, stopTts, ttsAvailable } from "./tts";
 
@@ -28,23 +29,26 @@ export class Narrator {
   async speak(text: string, locales?: string[]): Promise<void> {
     const language = locales?.[0];
     if (language && text.trim()) {
-      const said = async (voice: "api" | "device", how: Promise<boolean>) => {
+      const t = performance.now();
+      const said = async (voice: "api" | "device", how: Promise<boolean>, what: string) => {
         if (!(await how)) return false;
+        note("spoke", { with: what, text, ms: performance.now() - t });
         this.onVoice?.(voice);
         return true;
       };
       const online = this.sarvamOk && navigator.onLine && !looksOffline() && !speechServiceResting();
       // Whatever is on the phone starts at once; Sarvam is asked only for the rest.
-      if (await said("device", speakRecorded(text, language, "whole"))) return;
-      if (await said("device", speakSaved(text, language))) return;
-      if (await said("device", speakRecorded(text, language, "joined"))) {
+      if (await said("device", speakRecorded(text, language, "whole"), "recording")) return;
+      if (await said("device", speakSaved(text, language), "saved sarvam")) return;
+      if (await said("device", speakRecorded(text, language, "joined"), "joined recordings")) {
         if (online) saveVoiceForLater(text, language, this.baseUrl); // smoother next time
         return;
       }
-      if (online && await said("api", speakSarvam(text, language, this.baseUrl))) return;
-      if (await said("device", speakRecorded(text, language, "price"))) return;
+      if (online && await said("api", speakSarvam(text, language, this.baseUrl), "live sarvam")) return;
+      if (await said("device", speakRecorded(text, language, "price"), "price only")) return;
     }
     this.onVoice?.("device");
+    note("spoke", { with: "phone voice", text });
     await this.speaker.speak(text, locales);
   }
 

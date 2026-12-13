@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { requestPersistentStorage } from "./db/db";
-import { seedIfEmpty } from "./db/seed";
+import { addLaterNames, seedIfEmpty } from "./db/seed";
 import { maybeRefreshMandi } from "./mandi/mandiData";
 import CounterScreen from "./counter/CounterScreen";
 import PageHead from "./components/PageHead";
@@ -32,9 +32,11 @@ export default function App() {
     void requestPersistentStorage();
     // Pull before seeding so a new device adopts an existing PostgreSQL
     // catalogue instead of uploading the built-in defaults as extra items.
-    // A brand-new shop still seeds locally, then bootstraps the remote store.
+    // A brand-new shop still seeds locally, adds later catalogue entries, then
+    // bootstraps the remote store before the daily mandi refresh.
     void syncCatalogue().catch(() => false)
       .then(() => seedIfEmpty())
+      .then(addLaterNames)
       .then(() => syncCatalogue().catch(() => false))
       .finally(() => setSeeded(true))
       .then(() => maybeRefreshMandi());

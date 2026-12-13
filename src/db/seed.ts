@@ -52,7 +52,7 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Urad whole", aliases: ["साबुत उड़द", "उड़द गोटा", "sabut urad", "urad gota", "ಉದ್ದಿನ ಕಾಳು", "ಉದ್ದಿನ ಗುಂಡು", "uddina kalu", "uddina gundu", "black gram whole", "उड़द", "urad"], baseUnit: "kg", pricePerUnit: 126, variantGroup: "dal" },
   { name: "Urad split", aliases: ["उड़द दाल", "धुली उड़द", "urad dal", "dhuli urad", "ಉದ್ದಿನ ಬೇಳೆ", "uddina bele", "urad dal split", "दाल", "dal", "ಬೇಳೆ", "bele", "उड़द", "urad"], baseUnit: "kg", pricePerUnit: 150, variantGroup: "dal" },
   { name: "Masoor dal", aliases: ["मसूर दाल", "मलका मसूर", "लाल मसूर", "masoor dal", "malka masoor", "lal masoor", "ಮಸೂರ್ ಬೇಳೆ", "ಕೆಂಪು ಬೇಳೆ", "masoor bele", "kempu bele", "red lentils", "masoor", "दाल", "dal", "ಬೇಳೆ", "bele"], baseUnit: "kg", pricePerUnit: 106, variantGroup: "dal" },
-  { name: "Fried gram", aliases: ["भुनी चना दाल", "फुटाना", "bhuni chana dal", "futana", "ಹುರಿಗಡಲೆ", "ಪುಟಾಣಿ", "hurigadale", "putani", "roasted gram", "roasted chana dal"], baseUnit: "kg", pricePerUnit: 93, variantGroup: "dal" },
+  { name: "Fried gram", aliases: ["भुनी चना दाल", "फुटाना", "bhuni chana dal", "futana", "ಹುರಿಗಡಲೆ", "ಪುಟಾಣಿ", "hurigadale", "putani", "roasted gram", "roasted chana dal", "phutana"], baseUnit: "kg", pricePerUnit: 93, variantGroup: "dal" },
 
   // Whole pulses
   { name: "Green gram", aliases: ["साबुत मूंग", "हरी मूंग", "sabut moong", "hari moong", "ಹೆಸರು ಕಾಳು", "hesaru kalu", "green moong", "whole moong", "hesaru kaalu", "मूंग", "moong"], baseUnit: "kg", pricePerUnit: 119, variantGroup: null },
@@ -81,7 +81,7 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Mustard seeds", aliases: ["राई", "सरसों", "rai", "sarson", "ಸಾಸಿವೆ", "sasive", "mustard"], baseUnit: "kg", pricePerUnit: 146, variantGroup: null },
   { name: "Methi seeds", aliases: ["मेथी दाना", "मेथी", "methi dana", "methi", "ಮೆಂತ್ಯ", "ಮೆಂತೆ ಕಾಳು", "menthya", "menthe kalu", "fenugreek", "fenugreek seeds"], baseUnit: "kg", pricePerUnit: 142, variantGroup: null },
   { name: "Black pepper", aliases: ["काली मिर्च", "गोल मिर्च", "kali mirch", "gol mirch", "ಕರಿ ಮೆಣಸು", "ಕಾಳು ಮೆಣಸು", "kari menasu", "kalu menasu", "pepper"], baseUnit: "kg", pricePerUnit: 1365, variantGroup: null },
-  { name: "Cardamom", aliases: ["इलायची", "छोटी इलायची", "हरी इलायची", "elaichi", "chhoti elaichi", "hari elaichi", "ಏಲಕ್ಕಿ", "elakki", "yelakki", "elachi", "ilaychi"], baseUnit: "kg", pricePerUnit: 4335, variantGroup: null },
+  { name: "Cardamom", aliases: ["इलायची", "छोटी इलायची", "हरी इलायची", "elaichi", "chhoti elaichi", "hari elaichi", "ಏಲಕ್ಕಿ", "elakki", "yelakki", "elachi", "ilaychi", "कार्डमम", "काडमम", "कार्डमॉम"], baseUnit: "kg", pricePerUnit: 4335, variantGroup: null },
   { name: "Clove", aliases: ["लौंग", "लवंग", "laung", "lavang", "ಲವಂಗ", "lavanga", "cloves"], baseUnit: "kg", pricePerUnit: 1500, variantGroup: null },
   { name: "Cinnamon", aliases: ["दालचीनी", "तज", "dalchini", "taj", "ಚಕ್ಕೆ", "ದಾಲ್ಚಿನ್ನಿ", "chakke", "dalchinni", "cassia"], baseUnit: "kg", pricePerUnit: 540, variantGroup: null },
   { name: "Saunf", aliases: ["सौंफ", "मोटी सौंफ", "saunf", "moti saunf", "ಸೋಂಪು", "ಬಡೇಸೋಪು", "sompu", "bade sopu", "fennel", "fennel seeds", "sounf", "sonf"], baseUnit: "kg", pricePerUnit: 490, variantGroup: null },
@@ -109,7 +109,7 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Dates", aliases: ["खजूर", "पिंड खजूर", "khajur", "pind khajur", "ಖರ್ಜೂರ", "kharjura", "date"], baseUnit: "kg", pricePerUnit: 280, variantGroup: null },
 
   // Tea and coffee
-  { name: "Loose tea", aliases: ["चाय पत्ती", "खुली चाय", "chai patti", "khuli chai", "chai", "ಟೀ ಪುಡಿ", "ಚಹಾ ಪುಡಿ", "tea pudi", "chaha pudi", "tea", "tea powder", "tea leaves", "chaai"], baseUnit: "kg", pricePerUnit: 350, variantGroup: null },
+  { name: "Loose tea", aliases: ["चाय पत्ती", "खुली चाय", "chai patti", "khuli chai", "chai", "ಟೀ ಪುಡಿ", "ಚಹಾ ಪುಡಿ", "tea pudi", "chaha pudi", "tea", "tea powder", "tea leaves", "chaai", "टी"], baseUnit: "kg", pricePerUnit: 350, variantGroup: null },
   { name: "Coffee powder", aliases: ["कॉफ़ी", "कॉफ़ी पाउडर", "coffee", "coffee powder", "ಕಾಫಿ ಪುಡಿ", "coffee pudi", "kaapi pudi", "filter coffee"], baseUnit: "kg", pricePerUnit: 650, variantGroup: null },
 
   // Fresh
@@ -160,6 +160,32 @@ export async function seedIfEmpty(now = Date.now()): Promise<number> {
     }
     return seeded;
   });
+}
+
+/**
+ * Names added to the list after shops had it, from what people really said. Given
+ * once to items that still have their original name; prices are not touched.
+ */
+export const LATER_NAMES: Record<string, string[]> = {
+  Cardamom: ["कार्डमम", "काडमम", "कार्डमॉम"],
+  "Loose tea": ["tea", "टी"],
+  "Fried gram": ["फुटाना", "phutana", "futana"],
+};
+const LATER_KEY = "later-names", LATER_VERSION = "1";
+
+export async function addLaterNames(): Promise<void> {
+  try {
+    if (localStorage.getItem(LATER_KEY) === LATER_VERSION) return;
+    await db.transaction("rw", db.items, async () => {
+      const items = await db.items.toArray();
+      const taken = new Set(items.flatMap((i) => [i.name, ...i.aliases].map((a) => a.toLowerCase())));
+      for (const i of items) {
+        const more = (LATER_NAMES[i.name] ?? []).filter((a) => !taken.has(a.toLowerCase()));
+        if (more.length) await db.items.update(i.id as number, { aliases: [...i.aliases, ...more] });
+      }
+    });
+    localStorage.setItem(LATER_KEY, LATER_VERSION);
+  } catch { /* next time */ }
 }
 
 /**

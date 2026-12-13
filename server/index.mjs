@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { createCatalogueRouter, provisionDemoShops } from "./catalogue.mjs";
 import { connectDatabase } from "./database.mjs";
 import { createAlerts } from "./alerts/core.mjs";
+import { createDiary } from "./diary.mjs";
+import { diaryFile } from "./diaryFile.mjs";
 import { fetchFeed } from "./alerts/feed.mjs";
 import { fileStore } from "./alerts/fileStore.mjs";
 import { whatsappFrom } from "./alerts/whatsapp.mjs";
@@ -69,6 +71,9 @@ const alerts = createAlerts({
   whatsapp: WHATSAPP,
   contact: process.env.ALERTS_CONTACT || "https://github.com/aditisankara/counter-mitra",
 });
+
+const diary = createDiary({ store: diaryFile(process.env.DIARY_FILE || resolve(__dirname, "..", "data", "diary.jsonl")) });
+void diary.prune();
 
 const app = express();
 app.use(cors());
@@ -132,6 +137,16 @@ app.post("/api/mandi", async (req, res) => {
       error: late ? "timeout" : err?.status ? "mandi_error" : "proxy_error",
       message: String(err?.message ?? err),
     });
+  }
+});
+
+/** The app's diary of what it did, for tracing problems (server/diary.mjs). */
+app.post("/api/diary", async (req, res) => {
+  try {
+    const { status, body } = await diary.handle(req.body, Number(req.get("content-length")) || 0);
+    res.status(status).json(body);
+  } catch {
+    res.status(500).json({ error: "diary_error" });
   }
 });
 
@@ -429,5 +444,6 @@ setInterval(() => {
   const day = india.slice(0, 10);
   if (!MANDI_ON || day === lastRun || Number(india.slice(11, 13)) < 19) return;
   lastRun = day;
+  void diary.prune();
   alerts.run().then((r) => console.log("[counter-mitra] price alerts", r), () => console.log("[counter-mitra] price alerts failed"));
 }, 10 * 60_000).unref();

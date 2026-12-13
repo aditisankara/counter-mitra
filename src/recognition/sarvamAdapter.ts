@@ -1,4 +1,5 @@
 import { PushToTalkRecorder, type Recording } from "../audio/recorder";
+import { note } from "../diary/diary";
 import { earsReady, earsSaved } from "../offline/ears";
 import { fetchEngines, noteServer, speechServiceResting } from "../speech/engines";
 import { toBcp47 } from "./locale";
@@ -69,6 +70,7 @@ class SarvamController implements RecognitionController {
 
   async stop(): Promise<RecognitionResult> {
     const rec = await this.recorder.stop({ compact: true });
+    note("recorded", { seconds: rec.samples.length / 16000, loudest: rec.peak, small: rec.small?.mime ?? "none" });
     const answer = this.ask(rec);
     if (!this.backup || !(earsReady() || earsSaved())) return answer;
 
@@ -79,6 +81,7 @@ class SarvamController implements RecognitionController {
       new Promise<false>((r) => setTimeout(() => r(false), HELP_AFTER_MS)),
     ]);
     if (inTime) return answer;
+    note("phone model helps", { why: "api slow or failed" });
     const local = this.backup(rec.samples, rec.peak)?.catch(() => null) ?? Promise.resolve(null);
     return new Promise((yes, no) => {
       void local.then((l) => { if (l?.sure) yes(l); });
@@ -94,6 +97,7 @@ class SarvamController implements RecognitionController {
 
     const started = performance.now();
     const send = async (audio: string, mime: string, lang = language): Promise<Response> => {
+      const t = performance.now();
       try {
         const res = await fetch(`${this.baseUrl}/api/sarvam`, {
           method: "POST",
@@ -103,8 +107,10 @@ class SarvamController implements RecognitionController {
           signal: this.backup && earsReady() ? AbortSignal.timeout(BACKUP_AFTER_MS) : undefined,
         });
         noteServer(true, res.status);
+        note("api stt", { status: res.status, ms: performance.now() - t, kb: audio.length / 1024, type: mime, lang });
         return res;
       } catch (err) {
+        note("api stt FAILED", { error: err, ms: performance.now() - t, kb: audio.length / 1024 });
         noteServer(false);
         throw new RecognitionError(`Network error reaching the Sarvam proxy: ${String(err)}`, "network");
       }

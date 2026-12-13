@@ -2,7 +2,7 @@
 // freezes while it thinks.
 
 import * as ort from "onnxruntime-web/wasm";
-import { getFile, modelFiles, type ModelLanguage } from "./files";
+import { fileWatch, getFile, modelFiles, type ModelLanguage } from "./files";
 import { arrangePieces, Grammar, type SentenceShape } from "./grammar";
 import { OfflineModel, type Heard } from "./model";
 
@@ -16,7 +16,10 @@ export type Ask =
   | { id: number; do: "listen"; audio: Float32Array; who: Speaker };
 /** Sent while loading, so a stall is noticed at the step where it happens. */
 export type Beat = { id: number; step: string };
+export type Word = { say: string; d: Record<string, unknown> };
 export type Reply = { id: number; ok: true; heard?: Heard } | { id: number; ok: false; error: string };
+
+fileWatch.tell = (say, d) => self.postMessage({ say, d: { ...d, error: d.error && String(d.error), by: "worker" } } satisfies Word);
 
 let model: OfflineModel | null = null;
 let pieces: ReturnType<typeof arrangePieces> | null = null;

@@ -4,6 +4,9 @@ import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 
 // Change the folder name when the files change. public/sw.js leaves both alone.
 const ROOT = "/offline/v1";
+
+/** Told where each file came from, or why it did not. Set by the page and by the worker. */
+export const fileWatch: { tell?: (what: string, d: Record<string, unknown>) => void } = {};
 const CACHE = "counter-mitra-offline-v2";
 
 export type ModelLanguage = "kn" | "hi";
@@ -60,9 +63,19 @@ export async function getFile(f: OfflineFile): Promise<Uint8Array> {
   const store = await openStore();
   const saved = await store?.match(keyFor(f));
   if (saved) return new Uint8Array(await saved.arrayBuffer());
-  const bytes = (await fromApp(f)) ?? (await fromWeb(f));
+  const t = Date.now();
+  let bytes: Uint8Array, from = "app";
+  try {
+    const own = await fromApp(f);
+    if (!own) from = "internet";
+    bytes = own ?? (await fromWeb(f));
+  } catch (error) {
+    fileWatch.tell?.("file FAILED", { name: f.name, from, error, ms: Date.now() - t, store: Boolean(store) });
+    throw error;
+  }
+  fileWatch.tell?.("file", { name: f.name, from, mb: bytes.length / 1e6, ms: Date.now() - t });
   // Full storage is not a reason to fail: it still works until the app closes.
-  await store?.put(keyFor(f), new Response(bytes as BodyInit)).catch(() => undefined);
+  await store?.put(keyFor(f), new Response(bytes as BodyInit)).catch((error) => fileWatch.tell?.("file NOT SAVED", { name: f.name, error }));
   return bytes;
 }
 
