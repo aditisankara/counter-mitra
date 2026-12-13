@@ -34,17 +34,6 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). For the bundled demo connection, enter any display name and use `counter-mitra-local-demo-key` as the shop key. No paid API key is required.
 
-## Why this deserves to win
-
-| What judges look for | Counter Mitra's evidence |
-|---|---|
-| **Problem relevance and impact** | Removes a real bottleneck at small-shop counters for helpers who may be less comfortable reading, typing, or using English-first software. |
-| **Voice-first experience** | Push-to-talk is the primary interaction, replies are spoken, the first-run tour is narrated, and Hindi/Kannada/English plus code-mixed item aliases are supported. |
-| **Technical execution** | Offline speech runs in the browser with ONNX; the app is an installable PWA; adapters make cloud speech optional; IndexedDB keeps the shop operational locally. |
-| **Trust and safety** | Prices are retrieved only from owner-controlled data. Uncertain matches require confirmation; writes are PIN-protected, proposed before execution, logged, and undoable. |
-| **Innovation** | A hybrid AI architecture uses models for language understanding and explanation while deterministic code owns arithmetic, permissions, data access, and every mutation. |
-| **Usability and polish** | One-button counter UI, large spoken/displayed answers, guided setup, tap fallback, status badges, missing-item learning loop, diagnostics diary, and a built-in evaluation lab. |
-| **Scalability** | Language packs, swappable speech adapters, optional PostgreSQL multi-shop catalogues, and a same-origin server proxy allow the same design to expand beyond one shop or language. |
 
 ## The product
 
