@@ -23,6 +23,7 @@ import {
 import { Speaker, warmUpVoices } from "../speech/speak";
 import { Narrator } from "../speech/narrator";
 import { fetchEngines, looksOffline, rememberedEngines } from "../speech/engines";
+import { useListening } from "../speech/useEngines";
 import { earsReady, earsSaved, prepareOffline, watchEars, type EarsState } from "../offline/ears";
 import {
   isRetry,
@@ -84,6 +85,7 @@ export function useCounter(): CounterApi {
   const [cloud, setCloud] = useState<EngineKind | null>(null);
   /** The last question went to the phone although the API was expected to answer. */
   const [fellBack, setFellBack] = useState(false);
+  const { stt, state: speech } = useListening(cloud, fellBack);
   const [ears, setEars] = useState<EarsState>("off");
   const [tts, setTts] = useState<EngineKind | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -469,9 +471,8 @@ export function useCounter(): CounterApi {
   }, [logLookup]);
 
   const local = ears === "ready";
-  const stt: EngineKind | null = !online ? (local ? "device" : "off") : fellBack ? "device" : cloud;
   return {
-    ready, phase, answer, candidates, items, online, canAsk: online || local || (ears !== "failed" && earsSaved()), gettingReady: ears === "getting", stt, tts, errorText, unsure,
+    ready, phase, answer, candidates, items, online, canAsk: online || local || (ears !== "failed" && earsSaved()), gettingReady: ears === "getting", stt, tts: speech === "ok" ? tts : "device", errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
 }

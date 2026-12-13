@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
 import type { BaseUnit, Item, OwnerLanguage } from "../../db/types";
+import EngineBadge, { type EngineKind } from "../../components/EngineBadge";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
 import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
 import { earsReady, earsSaved, prepareOffline } from "../../offline/ears";
 import { fetchEngines, looksOffline, rememberedEngines } from "../../speech/engines";
+import { useListening } from "../../speech/useEngines";
 import { toBaseQuantity } from "../../parser";
 import { Narrator } from "../../speech/narrator";
 import { Speaker } from "../../speech/speak";
@@ -87,6 +89,10 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const [missing, setMissing] = useState<{ what: Missing; said: string; lang: OwnerLanguage } | null>(null);
   const wordsRef = useRef<ShopWords | null>(null);
   const [typing, setTyping] = useState(false);
+  const [cloud, setCloud] = useState<EngineKind | null>(null);
+  const [fellBack, setFellBack] = useState(false);
+  const [tts, setTts] = useState<EngineKind | null>(null);
+  const { stt, state } = useListening(cloud, fellBack);
   const [offscreen, setOffscreen] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
   const itemsRef = useRef<Item[]>([]);
@@ -117,9 +123,10 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
         : makeAdapter(settings.recognitionAdapter);
       const usable = primary.id === "sarvam" && rememberedEngines()?.sarvam?.hasKey ? true : await primary.isAvailable();
       adapterRef.current = usable ? primary : makeAdapter("web-speech");
+      setCloud(usable && primary.mode === "audio" && primary.id !== "on-device" ? "api" : "device");
       void prepareOffline(lang, items).catch(() => undefined);
       const narrator = new Narrator(new Speaker({ locales: locales[lang] }));
-      narratorRef.current = narrator; void narrator.init(); setPhase("idle");
+      narratorRef.current = narrator; narrator.onVoice = setTts; void narrator.init(); setPhase("idle");
     })();
     return () => { controllerRef.current?.cancel(); narratorRef.current?.cancel(); };
   }, []);
@@ -330,7 +337,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   }, [language, phase, waiting]);
   const stopVoice = useCallback(async () => {
     const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking");
-    try { const result = await controller.stop(); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
+    try { const result = await controller.stop(); setFellBack(result.adapterId === "on-device"); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
     catch (error) { console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
   }, [ask, cancel, confirm, language, saved, undo, waiting]);
 
@@ -364,6 +371,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
   return (
     <section className={`hero${resting ? "" : " replied"}`} ref={heroRef} aria-label="Voice assistant">
+      <EngineBadge stt={stt} tts={state === "ok" ? tts : "device"} />
+      {state !== "ok" && <p className="hero-engine">{state === "offline" ? "No internet, using this phone" : "Sarvam is refusing: check its credit or key"}</p>}
       {!resting && (
         <div className="hero-reply" aria-live="polite">
           {draft || (saved && phase !== "thinking") ? (

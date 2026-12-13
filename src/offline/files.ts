@@ -36,9 +36,10 @@ export const modelFiles = (lang: ModelLanguage) => ({
   decoder: file(`${lang}/decoder`, `${lang}/decoder.onnx.0`, `${lang}/decoder.onnx.1`),
   meta: file(`${lang}/meta`, `${lang}/meta.json`),
 });
+// "voice2": raise the number when lines are added, or phones keep the old recordings.
 export const voiceFiles = (lang: string) => ({
-  index: file(`voice-${lang}/index`, `voice-${lang}.json`),
-  sound: file(`voice-${lang}/sound`, `voice-${lang}.bin`),
+  index: file(`voice2-${lang}/index`, `voice2-${lang}.json`),
+  sound: file(`voice2-${lang}/sound`, `voice2-${lang}.bin`),
 });
 
 const openStore = async () => (typeof caches === "undefined" ? null : caches.open(CACHE).catch(() => null));
@@ -46,6 +47,12 @@ const keyFor = (f: OfflineFile) => `${ROOT}/saved/${f.name}`;
 
 export async function isSaved(f: OfflineFile): Promise<boolean> {
   return Boolean(await (await openStore())?.match(keyFor(f)));
+}
+
+/** Recordings from before the last change. */
+export async function dropOldVoices(): Promise<void> {
+  const store = await openStore();
+  for (const l of ["kn", "hi", "en"]) for (const part of ["index", "sound"]) await store?.delete(`${ROOT}/saved/voice-${l}/${part}`);
 }
 
 /** From the phone if saved, otherwise fetched and saved. */
