@@ -8,6 +8,7 @@ import type { BaseUnit, Item } from "../../db/types";
 import { universalPack } from "../../lang";
 import type { CanonicalUnit } from "../../lang/types";
 import { buildMatchIndex, matchItem, normalize, toBaseQuantity, tokenize } from "../../parser";
+import { plainNumbers } from "../../parser/normalize";
 import { foldSpelling } from "../../parser/fuzzy";
 import { buildLexicon, type Lexicon } from "../../parser/lexicon";
 import type { IndexedItem } from "../../parser/match";
@@ -71,13 +72,12 @@ interface Token { text: string; stop?: boolean }
 const ENDINGS = ["ಯನ್ನು", "ನ್ನು", "ವನ್ನು", "ಯದು", "ಯ", "ಗೆ", "ದು", "ದ", "ನ", "ವು", "es", "s"].map((e) => normalize(e, pack));
 
 function tokens(raw: string): Token[] {
-  const text = raw
+  const text = plainNumbers(raw)
     .replace(/[​-‍]/g, "")
     .replace(/(\d),(?=\d{2,3}(\D|$))/g, "$1")
     .replace(/\b(note|write|jot|put|noted|wrote)\s+(it\s+|this\s+)?down\b/gi, "note ") // not "down" as in cheaper
     .replace(/₹/g, " rupees ").replace(/\/-/g, " rupees ").replace(/\brs\.?(?=\W|\d)/gi, " rupees ")
     .replace(/रु\.|रू\.|ರೂ\./g, " rupees ")
-    .replace(/\b1\s?\/\s?4\b|¼/g, " 0.25 ").replace(/\b1\s?\/\s?2\b|½/g, " 0.5 ").replace(/\b3\s?\/\s?4\b|¾/g, " 0.75 ")
     .replace(/(?<!\d)1\s?-?\s?ಕ್ಕೆ/g, " ಒಂದಕ್ಕೆ ")
     .replace(/\/\s*(?=\p{L})/gu, " per ")
     .replace(/\bk\.?\s?g\.?(?=\W|$)/gi, "kg ").replace(/ಕೆ\.?\s?ಜಿ\.?/g, "ಕೆಜಿ").replace(/के\.?\s?जी\.?/g, "केजी")
@@ -467,7 +467,8 @@ function readPart(t: Token[], part: Piece, here: Amount[], pieceOf: number[], hi
   if (prices.length && !money.length && !hints.hasItem && !hints.priceWord && !hints.setWord && !hints.noteWord) prices = [];
   if (prices.length) {
     // "from 45 to 48": the last one. Otherwise two prices need a question.
-    const from = prices.some((m) => W.FROM.has(t[m.from - 1]?.text ?? "") || W.FROM.has(t[m.to]?.text ?? ""));
+    // "2 रुपये से बढ़ाओ" has one number: up by two, not up from two.
+    const from = prices.length > 1 && prices.some((m) => W.FROM.has(t[m.from - 1]?.text ?? "") || W.FROM.has(t[m.to]?.text ?? ""));
     const m = prices[prices.length - 1];
     if (prices.length > 1 && !from) out.check = "two-prices";
     const size = per.find((f) => f.piece === m.piece) ?? sized.find((f) => f !== stock && f.piece === m.piece) ?? per[0] ?? sized.find((f) => f !== stock);
@@ -476,7 +477,7 @@ function readPart(t: Token[], part: Piece, here: Amount[], pieceOf: number[], hi
     if ((up || down) && !from) {
       out.change = (down && !up ? -1 : 1) * m.value;
       const before = t[m.from - 1]?.text ?? "", after = t[m.to]?.text ?? "";
-      out.mustBe = W.sound(before) === "by" ? "by" : W.TO.has(before) || W.TO.has(after) ? "to" : undefined;
+      out.mustBe = W.sound(before) === "by" || W.BY.has(after) ? "by" : W.TO.has(before) || W.TO.has(after) ? "to" : undefined;
     }
   }
   return out.price || out.stock ? out : null;
@@ -511,6 +512,8 @@ function finish(item: Item, read: Read, daysAgo: number, check?: Note["check"]):
     let price = read.price.value / size;
     const old = item.pricePerUnit;
     if (read.change !== undefined && old > 0) {
+      // "Raise it from 43" (today's price): to what?
+      if (read.mustBe === "by" && close(price, old) < 0.02) return { need: "price", items: [item], daysAgo };
       // "increase by 2" or "increase to 48"? When not said, the one that makes sense.
       const by = read.mustBe === "by" || (read.mustBe !== "to" && (price < old * 0.5 || (read.change < 0 && price > old && price < old * 1.01)));
       if (by) price = old + read.change / size;

@@ -61,7 +61,7 @@ export default function CounterScreen() {
 
   const listening = c.phase === "listening";
   const choosing = c.phase === "multiple" || c.phase === "suggest";
-  const micClass = `mic${choosing ? " small" : ""}${listening ? " live" : ""}${c.phase === "thinking" ? " busy" : ""}`;
+  const micClass = `mic${choosing ? " small" : ""}${listening ? " live" : ""}${c.phase === "opening" ? " opening" : ""}${c.phase === "thinking" ? " busy" : ""}`;
 
   return (
     <div className="counter">
@@ -157,6 +157,7 @@ function Display({ c }: { c: CounterApi }) {
       </>
     );
   }
+  if (c.phase === "opening") return <p className="d-hint">Wait, opening the mic…</p>;
   if (c.phase === "listening") return <p className="d-hint strong">Listening…</p>;
   if (c.phase === "thinking") return <p className="d-hint">Finding the price…</p>;
   if (c.phase === "unknown") {

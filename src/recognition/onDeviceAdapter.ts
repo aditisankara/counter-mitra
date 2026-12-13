@@ -47,6 +47,7 @@ export class OnDeviceAdapter implements RecognitionAdapter {
     const recorder = new PushToTalkRecorder();
     return {
       start: () => recorder.start(),
+      untilQuiet: () => recorder.untilQuiet(),
       stop: async () => {
         const rec = await recorder.stop();
         note("recorded", { seconds: rec.samples.length / 16000, loudest: rec.peak });

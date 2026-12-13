@@ -5,7 +5,7 @@ import { beginRequest, endRequest, note as diary } from "../../diary/diary";
 import EngineBadge, { type EngineKind, type PlannerKind } from "../../components/EngineBadge";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
-import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
+import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, Press, SarvamAdapter, type RecognitionAdapter, type RecognitionResult } from "../../recognition";
 import { earsReady, earsSaved, prepareOffline } from "../../offline/ears";
 import { fetchEngines, looksOffline, rememberedEngines } from "../../speech/engines";
 import { useListening } from "../../speech/useEngines";
@@ -100,6 +100,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const [typing, setTyping] = useState(false);
   const [cloud, setCloud] = useState<EngineKind | null>(null);
   const [fellBack, setFellBack] = useState(false);
+  /** Pressed, but the mic is not open yet. */
+  const [opening, setOpening] = useState(false);
   const [tts, setTts] = useState<EngineKind | null>(null);
   const { stt, state } = useListening(cloud, fellBack);
   const [offscreen, setOffscreen] = useState(false);
@@ -108,7 +110,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const turnsRef = useRef<OwnerAssistantTurn[]>([]);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
   const onDeviceRef = useRef<RecognitionAdapter | null>(null);
-  const controllerRef = useRef<RecognitionController | null>(null);
+  const pressRef = useRef<Press | null>(null);
+  const finishRef = useRef<(p: Press) => void>(() => undefined);
   const narratorRef = useRef<Narrator | null>(null);
   const startedRef = useRef(0);
   const consumedRef = useRef(new Set<string>());
@@ -137,7 +140,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
       const narrator = new Narrator(new Speaker({ locales: locales[lang] }));
       narratorRef.current = narrator; narrator.onVoice = setTts; void narrator.init(); setPhase("idle");
     })();
-    return () => { controllerRef.current?.cancel(); narratorRef.current?.cancel(); };
+    return () => { pressRef.current?.controller.cancel(); narratorRef.current?.cancel(); };
   }, []);
 
   // Pick up edits made elsewhere in owner mode (items, language, demo data).
@@ -381,29 +384,35 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
   const startVoice = useCallback(async () => {
     if (!adapterRef.current || phase === "thinking") return;
+    if (pressRef.current?.handsFree) { finishRef.current(pressRef.current); return; }
+    if (pressRef.current) return;
     narratorRef.current?.cancel();
     const pressed = performance.now();
     beginRequest("owner", { language, waiting });
     // As on the counter: the API when there is one, else the phone itself.
     if (looksOffline()) void fetchEngines(); // is it back? For the next question.
     const adapter = chooseEngine(adapterRef.current, onDeviceRef.current!);
-    const controller = adapter.create(); controllerRef.current = controller;
+    const controller = adapter.create(), press = new Press(controller, (p) => finishRef.current(p)); pressRef.current = press;
     try {
       // Any of the three languages, whatever the assistant is set to: forcing the
       // setting turned Kannada speech into English words.
-      await controller.start(adapter.mode === "audio" ? { expect: language } : { languages: locales[language] });
-      // Released before the mic opened (a quick tap): don't get stuck listening.
-      if (controllerRef.current !== controller) { controller.cancel(); endRequest("answer", { outcome: "let go before the mic opened" }); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
+      const slow = window.setTimeout(() => setOpening(true), 120);
+      await controller.start(adapter.mode === "audio" ? { expect: language } : { languages: locales[language] }).finally(() => { window.clearTimeout(slow); setOpening(false); });
+      // Given up meanwhile: don't get stuck listening.
+      if (pressRef.current !== press) { controller.cancel(); endRequest("answer", { outcome: "stopped before the mic opened" }); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
       diary("mic open", { ms: performance.now() - pressed });
       setPhase("listening");
+      press.open();
     }
-    catch (error) { endRequest("answer", { outcome: "ERROR starting", error }); controllerRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
+    catch (error) { endRequest("answer", { outcome: "ERROR starting", error }); pressRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
   }, [language, phase, waiting]);
-  const stopVoice = useCallback(async () => {
-    const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking"); const t = performance.now();
+  const finishVoice = useCallback(async (press: Press) => {
+    if (pressRef.current !== press) return;
+    pressRef.current = null; const { controller } = press; setPhase("thinking"); const t = performance.now();
     try { const result = await controller.stop(); diary("heard", { by: result.adapterId, ms: performance.now() - t, text: result.transcript, language: result.detectedLanguage, unsure: Boolean((result as RecognitionResult).maybe) }); setFellBack(result.adapterId === "on-device"); const text = result.transcript.trim(); if (!text) { endRequest("answer", { outcome: "nothing heard" }); setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
     catch (error) { endRequest("answer", { outcome: "ERROR", error, ms: performance.now() - t }); console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
   }, [ask, cancel, confirm, language, saved, undo, waiting]);
+  finishRef.current = (p) => void finishVoice(p);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };
   const toggleCloudConsent = () => {
@@ -418,8 +427,9 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   };
   const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setSaved(null); setMissing(null); setDraft(null); setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPlanner(null); setPhase("idle"); };
   const release = () => {
-    if (!controllerRef.current) return;
-    void stopVoice();
+    const press = pressRef.current;
+    if (!press?.release()) return;
+    void finishVoice(press);
     // Asked from further down the page: bring the answer into view.
     if (offscreen) window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -431,7 +441,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const mic = (extra: string) => (
     <button
       data-tour="assistant"
-      className={`mic ${extra}${listening ? " live" : ""}${phase === "thinking" ? " busy" : ""}`}
+      className={`mic ${extra}${listening ? " live" : ""}${opening ? " opening" : ""}${phase === "thinking" ? " busy" : ""}`}
       aria-label={listening ? "Listening. Release when done" : waiting ? "Hold and say yes or no" : COPY[language].mic}
       disabled={phase === "loading" || phase === "thinking"}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void startVoice(); }}
@@ -501,9 +511,10 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
       {mic(resting ? "medium" : "small")}
 
-      {resting && <p className="hero-title">{listening ? "Listening…" : phase === "loading" ? "Loading…" : COPY[language].title}</p>}
+      {resting && <p className="hero-title">{opening ? "Wait, opening the mic…" : listening ? "Listening…" : phase === "loading" ? "Loading…" : COPY[language].title}</p>}
       {resting && !listening && <p className="hero-source">{COPY[language].capabilities}</p>}
-      {listening ? <p className="hero-source">{resting ? "Release when done" : "Listening… release when done"}</p>
+      {opening && !resting ? <p className="hero-source">Wait, opening the mic…</p>
+        : listening ? <p className="hero-source">{resting ? "Release when done" : "Listening… release when done"}</p>
         : waiting ? <p className="hero-source">Or hold and say yes</p>
         : typing ? (
           <form className="hero-form" onSubmit={(event) => { event.preventDefault(); if (input.trim()) void ask(input); }}>

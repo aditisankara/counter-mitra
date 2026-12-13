@@ -65,9 +65,10 @@ class SmallRecorder {
 }
 
 // Opening the mic takes up to a second on a phone, and words said meanwhile are
-// lost. So it stays open briefly between questions, then closes itself. Not on
-// iPhone/iPad, where an open mic makes the spoken reply very quiet.
-const KEEP_OPEN_MS = 20_000;
+// lost. So it stays open briefly between questions, then closes itself. On an
+// iPhone an open mic makes the spoken reply very quiet, so there it closes for the
+// reply and opens again after it (only in our app: Safari might ask each time).
+const KEEP_OPEN_MS = 20_000, KEEP_OPEN_IPHONE_MS = 60_000;
 let idle: { stream: MediaStream; timer: number } | null = null;
 
 const isIos = () => /iP(hone|ad|od)/.test(navigator.userAgent) ||
@@ -82,7 +83,41 @@ function closeIdleMic(): void {
   idle = null;
 }
 
+const askForMic = () => navigator.mediaDevices.getUserMedia({
+  audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+});
+
+let warming: Promise<MediaStream | null> | null = null;
+let inUse = 0;
+
+/** Open the mic before it is needed, so the first word is not lost. Closes itself. */
+export function warmMic(): void {
+  if (!isIos() || !("counterMitraFile" in window) || idle || warming || inUse || document.hidden) return;
+  const t = performance.now();
+  const mine = askForMic().then((stream) => {
+    note("mic ready early", { ms: performance.now() - t });
+    if (warming === mine) { warming = null; keepIdle(stream); return null; }
+    return stream; // someone is waiting for it, or it is no longer wanted
+  }).catch(() => { if (warming === mine) warming = null; return null; });
+  warming = mine;
+}
+
+/** The reply is about to be spoken: an open mic would make it quiet. */
+export function coolMic(): void {
+  if (!isIos()) return;
+  closeIdleMic();
+  const late = warming;
+  warming = null;
+  void late?.then((stream) => stream && close(stream));
+}
+
 async function openMic(): Promise<MediaStream> {
+  if (warming) {
+    const coming = warming;
+    warming = null;
+    const stream = await coming;
+    if (stream) return stream;
+  }
   if (idle) {
     const { stream, timer } = idle;
     window.clearTimeout(timer);
@@ -90,15 +125,17 @@ async function openMic(): Promise<MediaStream> {
     if (stream.getAudioTracks().some((t) => t.readyState === "live" && !t.muted)) return stream;
     close(stream);
   }
-  return navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  return askForMic();
+}
+
+function keepIdle(stream: MediaStream): void {
+  closeIdleMic();
+  if (document.hidden) { close(stream); return; }
+  idle = { stream, timer: window.setTimeout(closeIdleMic, isIos() ? KEEP_OPEN_IPHONE_MS : KEEP_OPEN_MS) };
 }
 
 function releaseMic(stream: MediaStream): void {
-  closeIdleMic();
-  if (isIos() || document.hidden) { close(stream); return; }
-  idle = { stream, timer: window.setTimeout(closeIdleMic, KEEP_OPEN_MS) };
+  if (isIos()) close(stream); else keepIdle(stream);
 }
 
 if (typeof document !== "undefined") {
@@ -126,12 +163,23 @@ export class PushToTalkRecorder {
   private watch = 0;
   /** The start was lost. */
   private late = false;
+  /** Loudness of each bit of sound, for telling when someone has stopped talking. */
+  private levels: { at: number; loud: number }[] = [];
+  private using = false;
 
   async start(): Promise<void> {
     this.chunks = [];
     this.peak = 0;
     this.late = false;
-    this.stream = await openMic();
+    this.levels = [];
+    this.using = true;
+    inUse++;
+    try {
+      this.stream = await openMic();
+    } catch (error) {
+      this.free();
+      throw error;
+    }
     this.small = SmallRecorder.start(this.stream);
     this.startedAt = performance.now();
     this.listen();
@@ -143,6 +191,32 @@ export class PushToTalkRecorder {
       this.unplug();
       this.listen();
     }, NO_SOUND_MS);
+  }
+
+  private free(): void {
+    if (this.using) { this.using = false; inUse--; }
+  }
+
+  /**
+   * For a quick tap: resolves when the person has spoken and stopped, or has said
+   * nothing. The shop's own noise is the level to beat, so a loud shop still works.
+   */
+  untilQuiet(): Promise<void> {
+    const began = performance.now();
+    return new Promise((done) => {
+      let spokeAt = 0, lastLoud = 0;
+      const look = window.setInterval(() => {
+        const now = performance.now(), heard = this.levels;
+        const sorted = heard.map((l) => l.loud).sort((a, b) => a - b);
+        const noise = sorted[Math.floor(sorted.length * 0.2)] ?? 0;
+        // Never above a third of the loudest moment: someone may talk without a break.
+        const voice = Math.max(0.03, Math.min(noise * 2.5, this.peak * 0.35));
+        for (const l of heard) if (l.loud > voice) { spokeAt ||= l.at; lastLoud = Math.max(lastLoud, l.at); }
+        const over = now - began > LONGEST_MS || !this.stream
+          || (spokeAt ? now - lastLoud > PAUSE_MS : now - began > NOBODY_MS);
+        if (over) { window.clearInterval(look); done(); }
+      }, 100);
+    });
   }
 
   private listen(): void {
@@ -159,10 +233,9 @@ export class PushToTalkRecorder {
       const input = e.inputBuffer.getChannelData(0);
       const copy = new Float32Array(input.length);
       copy.set(input);
-      for (let i = 0; i < copy.length; i++) {
-        const a = Math.abs(copy[i]);
-        if (a > this.peak) this.peak = a;
-      }
+      const loud = loudest(copy);
+      if (loud > this.peak) this.peak = loud;
+      this.levels.push({ at: performance.now(), loud });
       this.chunks.push(copy);
     };
     this.source.connect(this.processor);
@@ -204,6 +277,7 @@ export class PushToTalkRecorder {
 
     this.stream = null;
     this.chunks = [];
+    this.free();
 
     return {
       wav,
@@ -221,6 +295,8 @@ export class PushToTalkRecorder {
 }
 
 const NO_SOUND_MS = 450;
+// A quick tap: how long a pause ends the question, and how long to wait for one.
+const PAUSE_MS = 1000, NOBODY_MS = 4000, LONGEST_MS = 9000;
 
 function loudest(x: Float32Array): number {
   let top = 0;

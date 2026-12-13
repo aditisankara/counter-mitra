@@ -17,9 +17,9 @@ import {
   hearOnDevice,
   makeAdapter,
   OnDeviceAdapter,
+  Press,
   SarvamAdapter,
   type RecognitionAdapter,
-  type RecognitionController,
 } from "../recognition";
 import { Speaker, warmUpVoices } from "../speech/speak";
 import { Narrator } from "../speech/narrator";
@@ -37,6 +37,8 @@ import { llmAvailable, llmResolve } from "./llmResolver";
 
 export type Phase =
   | "idle"
+  /** Pressed, but the mic is not open yet: wait before speaking. */
+  | "opening"
   | "listening"
   | "thinking"
   | "answered"
@@ -45,6 +47,9 @@ export type Phase =
   | "unknown"
   | "silence"
   | "error";
+
+/** A mic that opens faster than this needs no message. */
+const SLOW_MIC_MS = 120;
 
 export interface CounterApi {
   ready: boolean;
@@ -98,7 +103,8 @@ export function useCounter(): CounterApi {
   const replyLangRef = useRef<string>("auto");
   const pickedLangRef = useRef<string | null>(null);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
-  const controllerRef = useRef<RecognitionController | null>(null);
+  const pressRef = useRef<Press | null>(null);
+  const finishRef = useRef<(p: Press) => void>(() => undefined);
   const onDeviceRef = useRef<RecognitionAdapter | null>(null);
   const engineRef = useRef("unknown");
   const earsRef = useRef<() => void>(() => undefined);
@@ -268,6 +274,9 @@ export function useCounter(): CounterApi {
 
   const start = useCallback(async () => {
     if (!ready || !adapterRef.current) { note("pressed too early", { ready }); return; }
+    // Listening by itself after a tap: this press means "that was it".
+    if (pressRef.current?.handsFree) { finishRef.current(pressRef.current); return; }
+    if (pressRef.current) return;
     const pressed = performance.now();
     beginRequest("counter", { language: replyLanguageFor(replyLangRef.current, null, pickedLangRef.current), items: items.length });
     setErrorText(null);
@@ -285,34 +294,37 @@ export function useCounter(): CounterApi {
       const adapter = chooseEngine(adapterRef.current, onDeviceRef.current!);
       engineRef.current = adapter.id;
       const controller = adapter.create();
-      controllerRef.current = controller;
+      const press = new Press(controller, (p) => finishRef.current(p));
+      pressRef.current = press;
       // Cloud STT (Sarvam) auto-detects the language — more robust than forcing
       // the active pack's language (Kannada spoken into a Hindi-forced session
       // used to mis-transcribe). Browser Web Speech can't auto-detect, so it
       // still gets the pack's language.
       const langs = adapter.mode === "audio" ? undefined : langsRef.current;
-      await controller.start({ languages: langs, expect: replyLanguageFor(replyLangRef.current, null, pickedLangRef.current) });
-      // Released before the mic opened (a quick tap): don't get stuck listening.
-      if (controllerRef.current !== controller) {
+      const slow = window.setTimeout(() => { if (pressRef.current === press) setPhase("opening"); }, SLOW_MIC_MS);
+      await controller.start({ languages: langs, expect: replyLanguageFor(replyLangRef.current, null, pickedLangRef.current) }).finally(() => window.clearTimeout(slow));
+      // Given up meanwhile: don't get stuck listening.
+      if (pressRef.current !== press) {
         controller.cancel();
-        endRequest("answer", { outcome: "let go before the mic opened", ms: performance.now() - pressed });
+        endRequest("answer", { outcome: "stopped before the mic opened", ms: performance.now() - pressed });
         setPhase("silence");
         return;
       }
       note("mic open", { ms: performance.now() - pressed });
       setPhase("listening");
+      press.open();
     } catch (e) {
       endRequest("answer", { outcome: "ERROR starting", error: e });
-      controllerRef.current = null;
+      pressRef.current = null;
       setErrorText(String(e));
       setPhase("error");
     }
   }, [ready, items]);
 
-  const stop = useCallback(async () => {
-    const controller = controllerRef.current;
-    if (!controller) return;
-    controllerRef.current = null;
+  const finish = useCallback(async (press: Press) => {
+    if (pressRef.current !== press) return;
+    pressRef.current = null;
+    const { controller } = press;
     setPhase("thinking");
     const t0 = performance.now();
     try {
@@ -413,6 +425,13 @@ export function useCounter(): CounterApi {
       setPhase("error");
     }
   }, [items, logLookup]);
+  finishRef.current = (p) => void finish(p);
+
+  /** Let go of the button. */
+  const stop = useCallback(async () => {
+    const press = pressRef.current;
+    if (press?.release()) await finish(press);
+  }, [finish]);
 
   const pick = useCallback(
     async (item: Item) => {

@@ -68,6 +68,10 @@ class SarvamController implements RecognitionController {
     await this.recorder.start();
   }
 
+  untilQuiet(): Promise<void> {
+    return this.recorder.untilQuiet();
+  }
+
   async stop(): Promise<RecognitionResult> {
     const rec = await this.recorder.stop({ compact: true });
     note("recorded", { seconds: rec.samples.length / 16000, loudest: rec.peak, small: rec.small?.mime ?? "none" });
