@@ -37,6 +37,8 @@ export interface StartOptions {
 export interface RecognitionController {
   start(opts?: StartOptions): Promise<void>;
   stop(): Promise<RecognitionResult>;
+  /** Engines that record: resolves once the person has finished talking. */
+  untilQuiet?(): Promise<void>;
   /** Abort with no result (pointer-cancel, navigation away). */
   cancel(): void;
 }

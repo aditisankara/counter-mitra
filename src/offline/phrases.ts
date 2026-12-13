@@ -93,25 +93,28 @@ export function counterSentences(items: Item[], language: string): SentenceShape
 interface OwnerWords {
   note: string[]; price: string[]; perBefore: string[]; hundreds: string[]; numbers: string[]; rupees: string[]; perAfter: string[]; done: string[];
   and: string[]; today: string[]; units: string[]; of: string[]; came: string[]; bought: string[]; ask: string[];
+  /** "by 2 rupees": said after the amount. */
+  change: string[];
 }
 const ENGLISH_ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const ENGLISH_NUMBERS = [...ENGLISH_ONES, ..."twenty thirty forty fifty sixty seventy eighty ninety".split(" ").flatMap((t) => [t, ...ENGLISH_ONES.slice(0, 9).map((o) => `${t} ${o}`)])];
 const OWNER: Record<string, OwnerWords> = {
   en: {
-    note: ["note down", "note", "write down", "set", "change", "update", "make", "note down a price", "note down the price of", "the price of", "set the price of", "change the price of"],
-    price: ["is now", "is", "price", "price is", "price is now", "price to", "to", "now", "rate", "rate is", "are"], perBefore: [],
+    note: ["note down", "note", "write down", "set", "change", "update", "make", "note down a price", "note down the price of", "the price of", "set the price of", "change the price of", "increase", "reduce", "increase the price of", "reduce the price of"],
+    price: ["by", "is now", "is", "price", "price is", "price is now", "price to", "to", "now", "rate", "rate is", "are"], perBefore: [],
     hundreds: ["one hundred", "one hundred and", "hundred", "two hundred", "two hundred and", "three hundred", "three hundred and", "four hundred", "four hundred and", "five hundred", "five hundred and"],
     numbers: ENGLISH_NUMBERS, rupees: ["rupees", "rupee"], perAfter: ["a kg", "per kg", "a kilo", "per kilo", "kg", "kilo", "each", "a piece", "a bunch", "per piece"], done: ["now", "from today", "please"],
     and: ["and", "and i", "i"], today: ["today", "yesterday"], units: ["kg", "kilo", "kilos", "pieces", "bunches"], of: ["of"],
-    came: ["came", "came in", "stock came", "restocked"], bought: ["i restocked", "restocked", "i bought", "bought", "i got", "got", "received", "add", "new stock"], ask: [],
+    came: ["came", "came in", "stock came", "restocked"], bought: ["i restocked", "restocked", "i bought", "bought", "i got", "got", "received", "add", "new stock"], ask: [], change: ["more", "less"],
   },
   hi: {
-    note: ["नोट करो", "नोट कर लो", "लिखो", "लिख लो"], price: ["का दाम", "का भाव", "का रेट", "अब", "का दाम अब", "का भाव अब", "दाम", "भाव", "का rate", "रेट"], perBefore: [],
+    note: ["नोट करो", "नोट कर लो", "लिखो", "लिख लो"], price: ["का दाम", "का भाव", "का रेट", "अब", "का दाम अब", "का भाव अब", "दाम", "भाव", "का rate", "रेट", "को", "का प्राइस", "का price"], perBefore: [],
     hundreds: ["एक सौ", "सौ", "दो सौ", "तीन सौ", "चार सौ", "पांच सौ"], numbers: Object.keys(HINDI_NUMBERS), rupees: ["रुपये", "रुपए", "रुपया", "रूपये"],
     perAfter: ["किलो", "प्रति किलो", "पर किलो", "kg", "kilo", "पीस", "गड्डी"], done: ["कर दो", "नोट कर लो", "नोट करो", "लिख लो", "लिखो", "है", "हो गया", "हो गया है", "रख दो", "रखो"],
     and: ["और", "और आज"], today: ["आज", "कल", "आज मैंने"], units: ["किलो", "केजी", "kg", "kilo", "पीस", "गड्डी"], of: [],
     came: ["आया", "आयी", "आई", "आया है", "आई है", "आ गया", "आ गई", "मंगाया", "मंगाई", "खरीदा", "खरीदी", "लाया", "लिया", "स्टॉक आया", "स्टॉक आया है", "का स्टॉक आया", "का स्टॉक आया है", "माल आया", "restock किया", "रीस्टॉक किया", "रीस्टॉक की", "stock आया"],
     bought: [], ask: [],
+    change: ["", "से "].flatMap((by) => ["बढ़ाओ", "बढ़ा दो", "कम करो", "कम कर दो", "घटाओ", "घटा दो"].map((c) => by + c)),
   },
   kn: {
     note: ["ನೋಟ್ ಮಾಡಿ", "ನೋಟ್ ಮಾಡ್ಕೊಳ್ಳಿ", "ನೋಟ್ ಮಾಡಿಕೊಳ್ಳಿ", "ನೋಟ್ ಮಾಡ್ಕೋ", "note ಮಾಡಿ", "ಬರೆದುಕೊಳ್ಳಿ", "ಬರ್ಕೊಳ್ಳಿ"], price: ["ಬೆಲೆ", "ರೇಟ್", "rate", "ಈಗ", "ಬೆಲೆ ಈಗ", "ದರ"],
@@ -120,13 +123,14 @@ const OWNER: Record<string, OwnerWords> = {
     rupees: ["ರೂಪಾಯಿ", "ರುಪಾಯಿ"], perAfter: ["ಕೆಜಿ", "ಕೆಜಿಗೆ"], done: ["ಮಾಡಿ", "ನೋಟ್ ಮಾಡಿ", "ನೋಟ್ ಮಾಡಿಕೊಳ್ಳಿ", "ನೋಟ್ ಮಾಡ್ಕೊಳ್ಳಿ", "note ಮಾಡಿ", "ಬರೆದುಕೊಳ್ಳಿ", "ಆಗಿದೆ", "ಆಯ್ತು", "ಹಾಕಿ", "ಇಡಿ"],
     and: ["ಮತ್ತು", "ಮತ್ತೆ"], today: ["ಇವತ್ತು", "ನಿನ್ನೆ", "ಇಂದು"], units: ["ಕೆಜಿ", "ಕಿಲೋ", "kg", "kilo", "ಪೀಸ್", "ಕಟ್ಟು"], of: [],
     came: ["ಬಂತು", "ಬಂದಿದೆ", "ಸ್ಟಾಕ್ ಬಂತು", "ಸ್ಟಾಕ್ ಬಂದಿದೆ", "stock ಬಂತು", "stock ಬಂದಿದೆ", "ತಂದಿದ್ದೀನಿ", "ತಂದೆ", "ತಗೊಂಡೆ", "ಖರೀದಿ ಮಾಡಿದೆ", "ರೀಸ್ಟಾಕ್ ಮಾಡಿದೆ", "restock ಮಾಡಿದೆ"], bought: [], ask: [],
+    change: ["ಜಾಸ್ತಿ ಮಾಡಿ", "ಹೆಚ್ಚಿಸಿ", "ಕಡಿಮೆ ಮಾಡಿ", "ಕಮ್ಮಿ ಮಾಡಿ", "ಇಳಿಸಿ"],
   },
 };
 
 /** What an owner says: a price, stock that came in, or both. */
 export function ownerSentences(items: Item[], language: string): SentenceShape {
   const w = OWNER[language] ?? OWNER.en, names = shopPhrases(items, language);
-  const NOTE = 0, ITEM = 1, PRICE = 2, PER = 3, HUNDRED = 4, NUMBER = 5, RUPEES = 6, AFTER = 7, DONE = 8, AND = 9, TODAY = 10, BOUGHT = 11, COUNT_H = 12, COUNT = 13, UNIT = 14, OF = 15, ITEM2 = 16, CAME = 17, TODAY2 = 18, ASK = 19;
+  const NOTE = 0, ITEM = 1, PRICE = 2, PER = 3, HUNDRED = 4, NUMBER = 5, RUPEES = 6, AFTER = 7, DONE = 8, AND = 9, TODAY = 10, BOUGHT = 11, COUNT_H = 12, COUNT = 13, UNIT = 14, OF = 15, ITEM2 = 16, CAME = 17, TODAY2 = 18, ASK = 19, CHANGE = 20;
   const stock = [AND, TODAY, BOUGHT, COUNT_H, COUNT];
   const number = [HUNDRED, NUMBER];
   return {
@@ -137,7 +141,7 @@ export function ownerSentences(items: Item[], language: string): SentenceShape {
       { words: w.perBefore, then: number },
       { words: w.hundreds, then: [NUMBER, RUPEES] },
       { words: w.numbers, then: [RUPEES] },
-      { words: w.rupees, then: [AFTER, DONE, ...stock], end: true },
+      { words: w.rupees, then: [AFTER, DONE, CHANGE, ...stock], end: true },
       { words: w.perAfter, then: [DONE, ...stock], end: true },
       { words: w.done, then: stock, end: true },
       { words: w.and, then: [TODAY, BOUGHT, COUNT_H, COUNT] },
@@ -151,6 +155,7 @@ export function ownerSentences(items: Item[], language: string): SentenceShape {
       { words: w.came, then: [TODAY2], end: true },
       { words: w.today, then: [], end: true },
       { words: names.questions, then: [], end: true },
+      { words: w.change, then: [], end: true },
     ],
     start: [NOTE, ITEM, TODAY, BOUGHT, COUNT_H, COUNT],
   };

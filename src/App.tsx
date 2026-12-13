@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { warmMic } from "./audio/recorder";
 import { requestPersistentStorage } from "./db/db";
 import { addLaterNames, seedIfEmpty } from "./db/seed";
 import { maybeRefreshMandi } from "./mandi/mandiData";
@@ -39,7 +40,10 @@ export default function App() {
     const prefetch = window.setTimeout(() => { void loadOwner().catch(() => undefined); }, 4000);
     const onHash = () => { setView(currentView()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", onHash);
-    return () => { window.clearTimeout(prefetch); window.removeEventListener("hashchange", onHash); };
+    const onShow = () => { if (!document.hidden) warmMic(); };
+    const warm = window.setTimeout(onShow, 800);
+    document.addEventListener("visibilitychange", onShow);
+    return () => { window.clearTimeout(prefetch); window.clearTimeout(warm); document.removeEventListener("visibilitychange", onShow); window.removeEventListener("hashchange", onHash); };
   }, []);
 
   if (!seeded) return null;
