@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { requestPersistentStorage } from "./db/db";
-import { seedIfEmpty } from "./db/seed";
+import { addLaterNames, seedIfEmpty } from "./db/seed";
 import { maybeRefreshMandi } from "./mandi/mandiData";
 import CounterScreen from "./counter/CounterScreen";
 import PageHead from "./components/PageHead";
@@ -33,6 +33,7 @@ export default function App() {
     // "no state configured" guard make this a no-op on most opens and whenever
     // the feature isn't set up, so it's safe to fire on every launch.
     void seedIfEmpty()
+      .then(addLaterNames)
       .finally(() => setSeeded(true))
       .then(() => maybeRefreshMandi());
     const prefetch = window.setTimeout(() => { void loadOwner().catch(() => undefined); }, 4000);

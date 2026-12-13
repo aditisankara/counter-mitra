@@ -1,4 +1,5 @@
-import { earsReady, earsSaved } from "../offline/ears";
+import { note } from "../diary/diary";
+import { earsProblem, earsReady, earsSaved } from "../offline/ears";
 import { looksOffline, speechServiceResting } from "../speech/engines";
 import type { RecognitionAdapter } from "./types";
 import { WebSpeechAdapter } from "./webSpeechAdapter";
@@ -10,6 +11,15 @@ import { WebSpeechAdapter } from "./webSpeechAdapter";
  * model is still being downloaded.
  */
 export function chooseEngine(configured: RecognitionAdapter, onDevice: RecognitionAdapter): RecognitionAdapter {
+  const choice = choose(configured, onDevice);
+  note("listening with", {
+    engine: choice.id, configured: configured.id, online: navigator.onLine, serverGone: looksOffline(), apiRefused: speechServiceResting(),
+    phoneModel: earsReady() ? "ready" : earsSaved() ? "loading" : "not ready", problem: earsProblem(),
+  });
+  return choice;
+}
+
+function choose(configured: RecognitionAdapter, onDevice: RecognitionAdapter): RecognitionAdapter {
   const internet = navigator.onLine && !looksOffline();
   const own = configured.mode === "audio";
   if (own && internet && !(configured.id === "sarvam" && speechServiceResting())) return configured;

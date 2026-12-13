@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
 import type { BaseUnit, Item, OwnerLanguage } from "../../db/types";
+import { beginRequest, endRequest, note as diary } from "../../diary/diary";
 import EngineBadge, { type EngineKind } from "../../components/EngineBadge";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
@@ -151,6 +152,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   }, []);
 
   const audit = useCallback(async (transcript: string, tool: string | null, status: "answered" | "clarification" | "proposed" | "confirmed" | "cancelled" | "error", resultAnswer: string, resultSource = "none", date: string | null = null) => {
+    endRequest("answer", { outcome: status, did: tool, heard: transcript, said: resultAnswer });
     await db.ownerAssistantEvents.add({ at: Date.now(), transcript, language, tool, status, source: resultSource as "local" | "live" | "cached" | "demo" | "none", sourceDate: date, latencyMs: Math.max(0, Date.now() - startedRef.current), answer: resultAnswer, confirmed: status === "confirmed" });
   }, [language]);
 
@@ -321,6 +323,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const startVoice = useCallback(async () => {
     if (!adapterRef.current || phase === "thinking") return;
     narratorRef.current?.cancel();
+    const pressed = performance.now();
+    beginRequest("owner", { language, waiting });
     // As on the counter: the API when there is one, else the phone itself.
     if (looksOffline()) void fetchEngines(); // is it back? For the next question.
     const adapter = chooseEngine(adapterRef.current, onDeviceRef.current!);
@@ -330,15 +334,16 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
       // setting turned Kannada speech into English words.
       await controller.start(adapter.mode === "audio" ? { expect: language } : { languages: locales[language] });
       // Released before the mic opened (a quick tap): don't get stuck listening.
-      if (controllerRef.current !== controller) { controller.cancel(); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
+      if (controllerRef.current !== controller) { controller.cancel(); endRequest("answer", { outcome: "let go before the mic opened" }); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
+      diary("mic open", { ms: performance.now() - pressed });
       setPhase("listening");
     }
-    catch (error) { controllerRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
+    catch (error) { endRequest("answer", { outcome: "ERROR starting", error }); controllerRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
   }, [language, phase, waiting]);
   const stopVoice = useCallback(async () => {
-    const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking");
-    try { const result = await controller.stop(); setFellBack(result.adapterId === "on-device"); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
-    catch (error) { console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
+    const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking"); const t = performance.now();
+    try { const result = await controller.stop(); diary("heard", { by: result.adapterId, ms: performance.now() - t, text: result.transcript, language: result.detectedLanguage, unsure: Boolean((result as RecognitionResult).maybe) }); setFellBack(result.adapterId === "on-device"); const text = result.transcript.trim(); if (!text) { endRequest("answer", { outcome: "nothing heard" }); setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
+    catch (error) { endRequest("answer", { outcome: "ERROR", error, ms: performance.now() - t }); console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
   }, [ask, cancel, confirm, language, saved, undo, waiting]);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };

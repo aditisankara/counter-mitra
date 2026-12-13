@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import EngineBadge from "../components/EngineBadge";
 import Icon from "../components/Icon";
 import { rupees } from "../items/search";
+import { deviceId, setSharing, sharing } from "../diary/diary";
 import { earsProblem, watchEars, type EarsState } from "../offline/ears";
 import { Tour, useTour, counterTour } from "../tour";
 import SetupCheck from "./SetupCheck";
@@ -195,6 +196,17 @@ function OfflineStatus() {
   return <p className="sheet-note">{OFFLINE_TEXT[state]}{state === "failed" && earsProblem() ? ` (${earsProblem()})` : ""}</p>;
 }
 
+/** Says what is sent before anyone turns it on. */
+function ProblemReports() {
+  const [on, setOn] = useState(sharing);
+  return (
+    <>
+      <button aria-pressed={on} onClick={() => { setSharing(!on); setOn(!on); }}>Send problem reports: {on ? "on" : "off"}</button>
+      <p className="sheet-note">Sends what was asked and what went wrong, never the recording. This phone: {deviceId}</p>
+    </>
+  );
+}
+
 function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: () => void; onSetup: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -208,6 +220,7 @@ function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: 
         <button onClick={onSetup}>Check mic and speaker</button>
         <a href="#lab">Lab</a>
         <OfflineStatus />
+        <ProblemReports />
         <button className="sheet-close" onClick={onClose}>Close</button>
       </div>
     </div>

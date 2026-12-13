@@ -1,4 +1,5 @@
 import { PushToTalkRecorder } from "../audio/recorder";
+import { note } from "../diary/diary";
 import { decide, decideForOwner } from "../offline/decide";
 import { earsReady, hear } from "../offline/ears";
 import type { RecognitionAdapter, RecognitionController, RecognitionResult } from "./types";
@@ -14,6 +15,10 @@ export async function hearOnDevice(samples: Float32Array, peak: number, itemOf: 
   // Nothing was said. A model asked to listen to silence makes something up.
   const heard = peak < QUIET || samples.length < 3200 ? null : await hear(samples, who);
   const choice = !heard ? { text: "" } : who === "owner" ? decideForOwner(heard, itemOf) : decide(heard, itemOf);
+  note("phone model heard", {
+    who, ms: performance.now() - started, seconds: samples.length / 16000, loudest: peak, free: heard?.free,
+    best: heard?.fitted.slice(0, 3).map((f) => `${f.text} (${f.gap.toFixed(1)})`).join(" | "), chose: choice.text, unsure: Boolean(choice.maybe),
+  });
   return {
     transcript: choice.text,
     alternatives: choice.text ? [choice.text] : [],
@@ -44,6 +49,7 @@ export class OnDeviceAdapter implements RecognitionAdapter {
       start: () => recorder.start(),
       stop: async () => {
         const rec = await recorder.stop();
+        note("recorded", { seconds: rec.samples.length / 16000, loudest: rec.peak });
         return hearOnDevice(rec.samples, rec.peak, this.itemOf, this.who);
       },
       cancel: () => void recorder.stop().catch(() => undefined),

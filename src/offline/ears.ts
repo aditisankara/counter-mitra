@@ -2,11 +2,12 @@
 // stays loaded while you move between screens.
 
 import type { Item } from "../db/types";
-import { dropOldVoices, getFile, isSaved, modelFiles, voiceFiles, type ModelLanguage } from "./files";
+import { note } from "../diary/diary";
+import { dropOldVoices, fileWatch, getFile, isSaved, modelFiles, voiceFiles, type ModelLanguage } from "./files";
 import type { Heard } from "./model";
 import { counterSentences, ownerSentences } from "./phrases";
 import { loadVoice } from "./voice";
-import type { Ask, Beat, Reply, Speaker } from "./worker";
+import type { Ask, Beat, Reply, Speaker, Word } from "./worker";
 
 export type EarsState = "off" | "getting" | "ready" | "failed";
 
@@ -28,7 +29,8 @@ let problem: string | null = null;
 let state: EarsState = "off";
 const watchers = new Set<(s: EarsState) => void>();
 
-const set = (s: EarsState) => { state = s; watchers.forEach((w) => w(s)); };
+fileWatch.tell = note;
+const set = (s: EarsState) => { if (s !== state) note("phone model", { is: s, language, problem: s === "failed" ? problem : undefined }, s === "failed"); state = s; watchers.forEach((w) => w(s)); };
 if (typeof window !== "undefined") {
   const again = () => {
     if (state === "failed" && !loaded && !document.hidden) { tries = 0; void prepareOffline(language, items).catch(() => undefined); }
@@ -59,6 +61,7 @@ let freezes = 0;
 function stopWorker(why = "stopped"): void {
   freezes = Math.min(freezes + 1, 4);
   problem = why;
+  note("phone model STOPPED", { why, freezes }, true);
   worker?.terminate();
   worker = null;
   loaded = null;
@@ -72,7 +75,8 @@ type AskBody = Ask extends infer A ? (A extends { id: number } ? Omit<A, "id"> :
 function ask(body: AskBody): Promise<Heard | undefined> {
   if (!worker) {
     worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<Reply | Beat>) => {
+    worker.onmessage = (e: MessageEvent<Reply | Beat | Word>) => {
+      if ("say" in e.data) { note(e.data.say, e.data.d); return; }
       const w = waiting.get(e.data.id);
       if ("step" in e.data) { w?.beat(e.data.step); return; }
       waiting.delete(e.data.id);
@@ -85,13 +89,15 @@ function ask(body: AskBody): Promise<Heard | undefined> {
   return new Promise((yes, no) => {
     // Seen once on WebKit: it never answered. Better to start again than to hang.
     let timer = 0;
+    const t = performance.now();
     const beat = (step: string) => {
+      if (body.do === "load") note("loading", { step, ms: performance.now() - t }, true); // last step before a crash
       clearTimeout(timer);
       timer = window.setTimeout(() => stopWorker(`no answer: ${step}`), QUIET_MS[body.do] * (1 + freezes));
     };
     beat(body.do);
     const end = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => { clearTimeout(timer); f(...a); };
-    waiting.set(id, { yes: end(yes), no: end(no), beat });
+    waiting.set(id, { yes: end(yes), no: end((e: Error) => { note(`${body.do} FAILED`, { error: e, ms: performance.now() - t }, true); no(e); }), beat });
     worker!.postMessage({ id, ...body } as Ask);
   });
 }
@@ -140,6 +146,7 @@ export function prepareOffline(lang: string, shop: Item[]): Promise<void> {
   done.then(() => new Promise((r) => setTimeout(r, 15_000))).then(() => saveTheRest(lang)).catch((e) => {
     if (loaded && loaded.language !== model) return; // another language took over
     problem = String(e?.message ?? e);
+    note("getting ready FAILED", { error: problem, tries }, true);
     if (before && !touched && worker) {
       // The other language could not be fetched. Keep the one that works.
       loaded = before;
