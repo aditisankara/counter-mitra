@@ -1,6 +1,6 @@
 import { PushToTalkRecorder, type Recording } from "../audio/recorder";
-import { earsReady } from "../offline/ears";
-import { fetchEngines } from "../speech/engines";
+import { earsReady, earsSaved } from "../offline/ears";
+import { fetchEngines, noteServer, speechServiceResting } from "../speech/engines";
 import { toBcp47 } from "./locale";
 import {
   RecognitionError,
@@ -70,20 +70,20 @@ class SarvamController implements RecognitionController {
   async stop(): Promise<RecognitionResult> {
     const rec = await this.recorder.stop({ compact: true });
     const answer = this.ask(rec);
-    if (!this.backup || !earsReady()) return answer;
+    if (!this.backup || !(earsReady() || earsSaved())) return answer;
 
-    // On a slow line the phone works it out too. If it is sure, that is the answer;
-    // if not, Sarvam gets longer, and the phone's best try is kept for a failure.
-    const failed = answer.then(() => false, () => true);
-    const slow = await Promise.race([
-      failed,
-      new Promise<true>((r) => setTimeout(() => r(true), HELP_AFTER_MS)),
+    // On a slow line the phone works it out too, and whichever knows first is the
+    // answer. If the phone is not sure, its best try is kept for when Sarvam fails.
+    const inTime = await Promise.race([
+      answer.then(() => true, () => false),
+      new Promise<false>((r) => setTimeout(() => r(false), HELP_AFTER_MS)),
     ]);
-    if (!slow) return answer;
-    const local = await this.backup(rec.samples, rec.peak)?.catch(() => null);
-    if (!local) return answer;
-    if (local.sure) return local;
-    return (await failed) ? local : answer;
+    if (inTime) return answer;
+    const local = this.backup(rec.samples, rec.peak)?.catch(() => null) ?? Promise.resolve(null);
+    return new Promise((yes, no) => {
+      void local.then((l) => { if (l?.sure) yes(l); });
+      answer.then(yes, (e) => void local.then((l) => (l ? yes(l) : no(e))));
+    });
   }
 
   private async ask(rec: Recording): Promise<RecognitionResult> {
@@ -95,14 +95,17 @@ class SarvamController implements RecognitionController {
     const started = performance.now();
     const send = async (audio: string, mime: string, lang = language): Promise<Response> => {
       try {
-        return await fetch(`${this.baseUrl}/api/sarvam`, {
+        const res = await fetch(`${this.baseUrl}/api/sarvam`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ audio, mime, language: lang, mode: this.sttMode }),
           // With a backup ready there is no reason to wait long on a bad line.
           signal: this.backup && earsReady() ? AbortSignal.timeout(BACKUP_AFTER_MS) : undefined,
         });
+        noteServer(true, res.status);
+        return res;
       } catch (err) {
+        noteServer(false);
         throw new RecognitionError(`Network error reaching the Sarvam proxy: ${String(err)}`, "network");
       }
     };
@@ -112,7 +115,7 @@ class SarvamController implements RecognitionController {
     // If this browser's format does not work, resend plain and stop trying it.
     let res = rec.small && smallWorks ? await send(rec.small.base64, rec.small.mime) : await plain();
     if (rec.small && smallWorks) {
-      const refused = res.status >= 400 && res.status < 500 && res.status !== 429;
+      const refused = res.status >= 400 && res.status < 500 && res.status !== 429 && !speechServiceResting();
       // There was clearly sound, yet nothing was understood: rule out the format.
       const deaf = res.ok && rec.peak > 0.1 && !((await res.clone().json()) as { text?: string }).text?.trim();
       if (refused || deaf) {

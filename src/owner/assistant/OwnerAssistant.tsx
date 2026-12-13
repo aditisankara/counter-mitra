@@ -3,9 +3,9 @@ import { db, getSettings } from "../../db/db";
 import type { BaseUnit, Item, OwnerLanguage } from "../../db/types";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
-import { hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
-import { earsReady, prepareOffline } from "../../offline/ears";
-import { rememberedEngines } from "../../speech/engines";
+import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
+import { earsReady, earsSaved, prepareOffline } from "../../offline/ears";
+import { fetchEngines, looksOffline, rememberedEngines } from "../../speech/engines";
 import { toBaseQuantity } from "../../parser";
 import { Narrator } from "../../speech/narrator";
 import { Speaker } from "../../speech/speak";
@@ -113,13 +113,13 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
       };
       onDeviceRef.current = new OnDeviceAdapter(meaning, "owner");
       const primary = settings.recognitionAdapter === "sarvam"
-        ? new SarvamAdapter("", "transcribe", (samples, peak) => (earsReady() ? hearOnDevice(samples, peak, meaning, "owner") : null))
+        ? new SarvamAdapter("", "transcribe", (samples, peak) => (earsReady() || earsSaved() ? hearOnDevice(samples, peak, meaning, "owner") : null))
         : makeAdapter(settings.recognitionAdapter);
       const usable = primary.id === "sarvam" && rememberedEngines()?.sarvam?.hasKey ? true : await primary.isAvailable();
       adapterRef.current = usable ? primary : makeAdapter("web-speech");
       void prepareOffline(lang, items).catch(() => undefined);
       const narrator = new Narrator(new Speaker({ locales: locales[lang] }));
-      narratorRef.current = narrator; await narrator.init(); setPhase("idle");
+      narratorRef.current = narrator; void narrator.init(); setPhase("idle");
     })();
     return () => { controllerRef.current?.cancel(); narratorRef.current?.cancel(); };
   }, []);
@@ -315,8 +315,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
     if (!adapterRef.current || phase === "thinking") return;
     narratorRef.current?.cancel();
     // As on the counter: the API when there is one, else the phone itself.
-    const cloud = adapterRef.current.mode === "audio" && navigator.onLine;
-    const adapter = !cloud && earsReady() && onDeviceRef.current ? onDeviceRef.current : adapterRef.current;
+    if (looksOffline()) void fetchEngines(); // is it back? For the next question.
+    const adapter = chooseEngine(adapterRef.current, onDeviceRef.current!);
     const controller = adapter.create(); controllerRef.current = controller;
     try {
       // Any of the three languages, whatever the assistant is set to: forcing the
@@ -326,12 +326,12 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
       if (controllerRef.current !== controller) { controller.cancel(); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
       setPhase("listening");
     }
-    catch (error) { setAnswer(String(error)); setPhase("error"); }
+    catch (error) { controllerRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
   }, [language, phase, waiting]);
   const stopVoice = useCallback(async () => {
     const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking");
     try { const result = await controller.stop(); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
-    catch (error) { setAnswer(`Speech recognition failed: ${String(error)}`); setPhase("error"); }
+    catch (error) { console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
   }, [ask, cancel, confirm, language, saved, undo, waiting]);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };

@@ -22,21 +22,21 @@ export const amount = (n: number, unit: BaseUnit, lang: Lang) =>
   `${num(n)} ${lang === "en" && n === 1 && unit !== "kg" ? { g: "gram", litre: "litre", piece: "piece", bunch: "bunch" }[unit] : UNIT[lang][unit]}`;
 
 /** Fixed sentences, recorded for offline use. */
-export const LINES: Record<Lang, Record<"noted" | "same" | "cameToday" | "cameYesterday" | "undone" | "askItem" | "askPrice" | "askStock" | "askWhich" | "confirm" | "cancelled" | "nothing" | "noStock", string>> = {
+export const LINES: Record<Lang, Record<"noted" | "same" | "cameToday" | "cameYesterday" | "undone" | "askItem" | "askPrice" | "askStock" | "askWhich" | "confirm" | "cancelled" | "nothing" | "failed" | "noStock", string>> = {
   en: {
     noted: "Noted.", same: "That is already the price.", cameToday: "Stock noted for today.", cameYesterday: "Stock noted for yesterday.", undone: "Taken back.",
     askItem: "Which item?", askPrice: "What is the price?", askStock: "How much came in?", askWhich: "Which one?", confirm: "Shall I save this?",
-    cancelled: "Nothing was changed.", nothing: "Nothing was heard. Hold and try again.", noStock: "No stock has been noted yet.",
+    cancelled: "Nothing was changed.", nothing: "Nothing was heard. Hold and try again.", failed: "Voice is not working right now. You can type it instead.", noStock: "No stock has been noted yet.",
   },
   hi: {
     noted: "लिख लिया।", same: "यही दाम पहले से है।", cameToday: "आज का स्टॉक लिख लिया।", cameYesterday: "कल का स्टॉक लिख लिया।", undone: "वापस ले लिया।",
     askItem: "कौन सा सामान?", askPrice: "दाम कितना है?", askStock: "कितना आया?", askWhich: "कौन सा?", confirm: "क्या इसे सेव कर दूँ?",
-    cancelled: "कुछ नहीं बदला।", nothing: "कुछ सुनाई नहीं दिया। दबाकर फिर बोलिए।", noStock: "अभी तक कोई स्टॉक नहीं लिखा गया।",
+    cancelled: "कुछ नहीं बदला।", nothing: "कुछ सुनाई नहीं दिया। दबाकर फिर बोलिए।", failed: "अभी आवाज़ काम नहीं कर रही। आप टाइप कर सकते हैं।", noStock: "अभी तक कोई स्टॉक नहीं लिखा गया।",
   },
   kn: {
     noted: "ಬರೆದುಕೊಂಡೆ.", same: "ಬೆಲೆ ಮೊದಲೇ ಅಷ್ಟೇ ಇದೆ.", cameToday: "ಇವತ್ತಿನ ಸ್ಟಾಕ್ ಬರೆದುಕೊಂಡೆ.", cameYesterday: "ನಿನ್ನೆಯ ಸ್ಟಾಕ್ ಬರೆದುಕೊಂಡೆ.", undone: "ವಾಪಸ್ ತೆಗೆದುಕೊಂಡೆ.",
     askItem: "ಯಾವ ಸಾಮಾನು?", askPrice: "ಬೆಲೆ ಎಷ್ಟು?", askStock: "ಎಷ್ಟು ಬಂತು?", askWhich: "ಯಾವುದು?", confirm: "ಇದನ್ನು ಸೇವ್ ಮಾಡಲೇ?",
-    cancelled: "ಏನೂ ಬದಲಾಗಿಲ್ಲ.", nothing: "ಏನೂ ಕೇಳಿಸಲಿಲ್ಲ. ಒತ್ತಿ ಹಿಡಿದು ಮತ್ತೆ ಹೇಳಿ.", noStock: "ಇನ್ನೂ ಯಾವ ಸ್ಟಾಕ್ ಬರೆದಿಲ್ಲ.",
+    cancelled: "ಏನೂ ಬದಲಾಗಿಲ್ಲ.", nothing: "ಏನೂ ಕೇಳಿಸಲಿಲ್ಲ. ಒತ್ತಿ ಹಿಡಿದು ಮತ್ತೆ ಹೇಳಿ.", failed: "ಈಗ ಧ್ವನಿ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ. ನೀವು ಟೈಪ್ ಮಾಡಬಹುದು.", noStock: "ಇನ್ನೂ ಯಾವ ಸ್ಟಾಕ್ ಬರೆದಿಲ್ಲ.",
   },
 };
 

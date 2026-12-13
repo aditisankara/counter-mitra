@@ -12,7 +12,7 @@ function ensureCtx(): AudioContext | null {
           .webkitAudioContext;
       ctx = new Ctor();
     }
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx.state === "suspended") ctx.resume().catch(() => undefined);
     return ctx;
   } catch {
     return null;
@@ -21,7 +21,11 @@ function ensureCtx(): AudioContext | null {
 
 function beep(freq: number, ms: number, type: OscillatorType = "sine"): void {
   const ac = ensureCtx();
-  if (!ac) return;
+  // A beep is never worth losing the screen for.
+  try { if (ac) tone(ac, freq, ms, type); } catch { /* stay silent */ }
+}
+
+function tone(ac: AudioContext, freq: number, ms: number, type: OscillatorType): void {
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = type;

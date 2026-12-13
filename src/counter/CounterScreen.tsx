@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import EngineBadge from "../components/EngineBadge";
 import Icon from "../components/Icon";
 import { rupees } from "../items/search";
-import { watchEars, type EarsState } from "../offline/ears";
+import { earsProblem, watchEars, type EarsState } from "../offline/ears";
 import { Tour, useTour, counterTour } from "../tour";
 import SetupCheck from "./SetupCheck";
 import { sounds } from "./sounds";
@@ -168,7 +168,7 @@ function Display({ c }: { c: CounterApi }) {
   if (c.phase === "error") {
     return /NotAllowed|Permission/i.test(c.errorText ?? "")
       ? <Notice title="Microphone is blocked" note="Allow it in your browser settings" />
-      : <Notice title="That didn’t work" note="Hold and try again" />;
+      : <Notice title="Voice isn’t working right now" note={c.gettingReady ? "It will be ready shortly. Pick the item instead" : "Pick the item instead, or hold and try again"} />;
   }
   return <p className="d-hint">{c.ready ? "Hold and ask a price" : "Loading…"}</p>;
 }
@@ -186,13 +186,13 @@ const OFFLINE_TEXT: Record<EarsState, string> = {
   off: "Voice without internet: not saved yet",
   getting: "Voice without internet: saving…",
   ready: "Voice without internet: ready",
-  failed: "Voice without internet: could not be saved",
+  failed: "Voice without internet: not working",
 };
 
 function OfflineStatus() {
   const [state, setState] = useState<EarsState>("off");
   useEffect(() => watchEars(setState), []);
-  return <p className="sheet-note">{OFFLINE_TEXT[state]}</p>;
+  return <p className="sheet-note">{OFFLINE_TEXT[state]}{state === "failed" && earsProblem() ? ` (${earsProblem()})` : ""}</p>;
 }
 
 function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: () => void; onSetup: () => void }) {

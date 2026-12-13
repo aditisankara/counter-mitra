@@ -4,7 +4,7 @@
 
 import { arrayBufferToBase64, encodeWav } from "../audio/wav";
 import { recorded, type HowRecorded } from "../offline/voice";
-import { fetchEngines } from "./engines";
+import { fetchEngines, noteServer } from "./engines";
 
 // Phones (iPhones above all) only let a page make sound from a player the person
 // has touched into life, and a reply is ready a second after the finger lifts. So
@@ -74,6 +74,7 @@ async function voiceClip(text: string, language: string, baseUrl: string, waitMs
     body: JSON.stringify({ text, language }),
     signal: AbortSignal.timeout(waitMs),
   });
+  noteServer(true, res.status);
   if (!res.ok) return null;
   const data = (await res.json()) as { audio?: string; format?: string };
   if (!data.audio) return null;

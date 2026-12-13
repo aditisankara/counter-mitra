@@ -14,6 +14,8 @@ export type Ask =
   | { id: number; do: "load"; language: ModelLanguage }
   | { id: number; do: "phrases"; phrases: Phrases }
   | { id: number; do: "listen"; audio: Float32Array; who: Speaker };
+/** Sent while loading, so a stall is noticed at the step where it happens. */
+export type Beat = { id: number; step: string };
 export type Reply = { id: number; ok: true; heard?: Heard } | { id: number; ok: false; error: string };
 
 let model: OfflineModel | null = null;
@@ -34,12 +36,16 @@ async function handle(ask: Ask): Promise<Heard | undefined> {
     build();
   } else if (ask.do === "load") {
     model = null;
+    const at = (step: string) => self.postMessage({ id: ask.id, step } satisfies Beat);
+    at("engine");
     const files = modelFiles(ask.language);
     ort.env.wasm.numThreads = 1;
     ort.env.logLevel = "error";
     ort.env.wasm.wasmBinary = await getFile(files.engine);
+    at("meta");
     const meta = JSON.parse(new TextDecoder().decode(await getFile(files.meta)));
-    model = await OfflineModel.load(ort, { meta, frontend: () => getFile(files.frontend), encoder: () => getFile(files.encoder), decoder: () => getFile(files.decoder) });
+    model = await OfflineModel.load(ort, { meta, frontend: () => { at("frontend"); return getFile(files.frontend); }, encoder: () => { at("encoder"); return getFile(files.encoder); }, decoder: () => { at("decoder"); return getFile(files.decoder); } });
+    at("first run");
     pieces = arrangePieces(model.vocab);
     build();
     await model.listen(new Float32Array(8000).map(() => Math.random() * 0.01), grammars.helper); // the first run is the slow one
