@@ -461,7 +461,8 @@ function readPart(t: Token[], part: Piece, here: Amount[], pieceOf: number[], hi
   if (prices.length && !money.length && !hints.hasItem && !hints.priceWord && !hints.setWord && !hints.noteWord) prices = [];
   if (prices.length) {
     // "from 45 to 48": the last one. Otherwise two prices need a question.
-    const from = prices.some((m) => W.FROM.has(t[m.from - 1]?.text ?? "") || W.FROM.has(t[m.to]?.text ?? ""));
+    // "2 रुपये से बढ़ाओ" has one number: up by two, not up from two.
+    const from = prices.length > 1 && prices.some((m) => W.FROM.has(t[m.from - 1]?.text ?? "") || W.FROM.has(t[m.to]?.text ?? ""));
     const m = prices[prices.length - 1];
     if (prices.length > 1 && !from) out.check = "two-prices";
     const size = per.find((f) => f.piece === m.piece) ?? sized.find((f) => f !== stock && f.piece === m.piece) ?? per[0] ?? sized.find((f) => f !== stock);
@@ -470,7 +471,7 @@ function readPart(t: Token[], part: Piece, here: Amount[], pieceOf: number[], hi
     if ((up || down) && !from) {
       out.change = (down && !up ? -1 : 1) * m.value;
       const before = t[m.from - 1]?.text ?? "", after = t[m.to]?.text ?? "";
-      out.mustBe = W.sound(before) === "by" ? "by" : W.TO.has(before) || W.TO.has(after) ? "to" : undefined;
+      out.mustBe = W.sound(before) === "by" || W.BY.has(after) ? "by" : W.TO.has(before) || W.TO.has(after) ? "to" : undefined;
     }
   }
   return out.price || out.stock ? out : null;
@@ -505,6 +506,8 @@ function finish(item: Item, read: Read, daysAgo: number, check?: Note["check"]):
     let price = read.price.value / size;
     const old = item.pricePerUnit;
     if (read.change !== undefined && old > 0) {
+      // "Raise it from 43" (today's price): to what?
+      if (read.mustBe === "by" && close(price, old) < 0.02) return { need: "price", items: [item], daysAgo };
       // "increase by 2" or "increase to 48"? When not said, the one that makes sense.
       const by = read.mustBe === "by" || (read.mustBe !== "to" && (price < old * 0.5 || (read.change < 0 && price > old && price < old * 1.01)));
       if (by) price = old + read.change / size;
