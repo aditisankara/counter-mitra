@@ -24,10 +24,34 @@ export const speechServiceResting = () => Date.now() < restUntil;
 /** `status`: what the speech service said, if it was asked. */
 export function noteServer(answered: boolean, status = 0): void {
   reached = answered;
-  if (status >= 401 && status <= 403) restUntil = Date.now() + REST_MS;
-  else if (status === 200) restUntil = 0;
+  if (status >= 401 && status <= 403) { restUntil = Date.now() + REST_MS; setRefused(true); }
+  else if (status === 200) { restUntil = 0; setRefused(false); }
+  changed();
 }
-if (typeof window !== "undefined") window.addEventListener("online", () => { reached = null; });
+
+/** "refused": it can be reached, but its last word was no (credit or key). */
+export type SpeechState = "ok" | "offline" | "refused";
+const REFUSED_KEY = "speech-refused";
+// Remembered, so the label is right from the start and not only after a question.
+let refused = (() => { try { return localStorage.getItem(REFUSED_KEY) === "1"; } catch { return false; } })();
+function setRefused(yes: boolean): void {
+  if (refused === yes) return;
+  refused = yes;
+  try { localStorage.setItem(REFUSED_KEY, yes ? "1" : "0"); } catch { /* storage off */ }
+}
+export const speechState = (): SpeechState =>
+  (typeof navigator !== "undefined" && navigator.onLine === false) || looksOffline() ? "offline" : refused ? "refused" : "ok";
+
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((w) => w());
+export function watchSpeech(w: () => void): () => void {
+  watchers.add(w);
+  return () => { watchers.delete(w); };
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => { reached = null; changed(); });
+  window.addEventListener("offline", changed);
+}
 
 let pending: { at: number; result: Promise<Engines | null> } | null = null;
 

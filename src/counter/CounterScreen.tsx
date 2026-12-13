@@ -66,7 +66,7 @@ export default function CounterScreen() {
     <div className="counter">
       <header className="counter-head">
         <h1>Counter</h1>
-        <EngineBadge stt={c.stt} tts={c.online ? c.tts : "device"} />
+        <EngineBadge stt={c.stt} tts={c.tts} />
       </header>
 
       <div className={`display${choosing ? " tall" : ""}`} data-tour="price" aria-live="polite">
