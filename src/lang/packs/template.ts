@@ -52,5 +52,6 @@ export const templatePack: LangPack = {
     chooseVariant: "Which one?",
     confirmUpdate: "{item} is now {price} rupees. Correct?",
     updateDone: "Done. {item} updated.",
+    unchecked: "Price not checked by owner.",
   },
 };

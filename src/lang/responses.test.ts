@@ -4,7 +4,7 @@ import { baseLang, replyLanguageFor, responseFor, type ResponseLocale } from "./
 const fallback: ResponseLocale = {
   phrases: {
     price: "FALLBACK {item} {price}", perUnit: "", unknown: "", sayAgain: "",
-    chooseVariant: "", confirmUpdate: "", updateDone: "",
+    chooseVariant: "", confirmUpdate: "", updateDone: "", unchecked: "",
   },
   ttsLocales: ["en-IN"],
 };

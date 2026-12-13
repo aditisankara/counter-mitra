@@ -11,6 +11,8 @@ import { looksOffline, rememberedEngines, speechServiceResting } from "./engines
  */
 export class Narrator {
   private sarvamOk = false;
+  /** Bumped by cancel(), so a line still queued is not said after a new question. */
+  private turn = 0;
   /** Told which voice will speak, then which one really did. */
   onVoice?: (voice: "api" | "device") => void;
 
@@ -52,7 +54,17 @@ export class Narrator {
     await this.speaker.speak(text, locales);
   }
 
+  /** Say several lines one after another, each its own recording where there is one. */
+  async speakAll(texts: string[], locales?: string[]): Promise<void> {
+    const turn = this.turn;
+    for (const text of texts) {
+      if (turn !== this.turn) return;
+      await this.speak(text, locales);
+    }
+  }
+
   cancel(): void {
+    this.turn++;
     stopTts();
     this.speaker.cancel();
   }

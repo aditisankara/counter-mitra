@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import PageHead from "../../components/PageHead";
 import { db } from "../../db/db";
 import type { BaseUnit, Item } from "../../db/types";
-import { addItem, deleteItem, editItem } from "../ownerData";
+import { acceptPrices, addItem, deleteItem, editItem } from "../ownerData";
 import VoiceUpdate from "./VoiceUpdate";
 
 export const UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
@@ -72,6 +72,17 @@ export function EditItemPage({ id, onBack, onSaved }: { id: number; onBack: () =
       {item && draft && (
         <form onSubmit={(e) => void save(e)}>
           <Fields draft={draft} set={(patch) => setDraft({ ...draft, ...patch })} />
+          {item.confirmed === false && (
+            <div className="unchecked-box" data-testid="item-unchecked-box">
+              <p><b aria-hidden="true">?</b>This price is an estimate. Helpers hear “not checked” until you change it or accept it.</p>
+              <button
+                type="button" className="secondary wide-btn" data-testid="item-accept-price"
+                onClick={async () => { await acceptPrices([id]); onSaved(); }}
+              >
+                Accept ₹{item.pricePerUnit} as it is
+              </button>
+            </div>
+          )}
           <button className="primary wide-btn" disabled={!draft.name.trim() || !validPrice(draft.price)}>Save</button>
           <button
             type="button" className="text-btn wide-btn"

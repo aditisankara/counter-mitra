@@ -132,19 +132,27 @@ export const SEED_ITEMS: SeedItem[] = [
 ];
 
 /**
- * Populate the DB on first run only. Idempotent: does nothing if items exist.
- * Returns the number of items seeded (0 if already populated).
+ * Populate the DB on a new phone only. Does nothing if items exist, or if this
+ * phone ever had a list: an owner who emptied it gets no estimates back.
+ * Returns the number of items seeded (0 if not).
  */
 export async function seedIfEmpty(now = Date.now()): Promise<number> {
-  await getSettings(); // ensure settings row exists
+  const settings = await getSettings(); // ensures the settings row exists
+  if (settings.listStartedAt) return 0;
   const count = await db.items.count();
   if (count > 0) return 0;
+  return seedList(now);
+}
 
-  return db.transaction("rw", db.items, db.priceHistory, async () => {
+/** Starter estimates are marked unconfirmed until the owner sets or accepts them. */
+async function seedList(now: number): Promise<number> {
+  return db.transaction("rw", db.items, db.priceHistory, db.settings, async () => {
+    await db.settings.update("singleton", { listStartedAt: now });
     let seeded = 0;
     for (const s of SEED_ITEMS) {
       const id = (await db.items.add({
         ...s,
+        confirmed: false,
         createdAt: now,
         updatedAt: now,
       })) as number;
@@ -198,7 +206,8 @@ export async function reseedItems(now = Date.now()): Promise<number> {
     await db.items.clear();
     await db.priceHistory.clear();
   });
-  const seeded = await seedIfEmpty(now);
+  await getSettings();
+  const seeded = await seedList(now); // asked for by the owner, so allowed
   // Stock notes are the owner's own records: keep them, under the new item ids.
   const ids = new Map((await db.items.toArray()).map((i) => [i.name, i.id as number]));
   await db.restocks.toCollection().modify((r) => { r.itemId = ids.get(r.itemName) ?? -1; });

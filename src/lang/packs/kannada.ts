@@ -74,5 +74,7 @@ export const kannadaPack: LangPack = {
     chooseVariant: "ಯಾವುದು?", // "Which one?"
     confirmUpdate: "{item} ಈಗ {price} ರೂಪಾಯಿ. ಸರಿಯೇ?", // "<item> is now <price> rupees. Correct?"
     updateDone: "ಆಯಿತು. {item} ಬದಲಾಯಿಸಲಾಗಿದೆ.", // "Done. <item> updated."
+    // VERIFY: new line, needs a native speaker's check and a recording.
+    unchecked: "ಯಜಮಾನರು ಈ ಬೆಲೆ ನೋಡಿಲ್ಲ.", // "The owner has not checked this price."
   },
 };

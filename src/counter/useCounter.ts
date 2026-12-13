@@ -359,7 +359,7 @@ export function useCounter(): CounterApi {
       if (r.outcome === "answered") {
         setAnswer(r);
         setPhase("answered");
-        void speaker.speak(r.phrase, resp.ttsLocales);
+        sayAnswer(speaker, r, resp.ttsLocales);
         await logLookup(parsed, r, took, result.detectedLanguage);
       } else if (r.outcome === "multiple") {
         setAnswer(r);
@@ -432,7 +432,7 @@ export function useCounter(): CounterApi {
       setCandidates([]);
       setUnsure(false);
       setPhase("answered");
-      void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
+      sayAnswer(speakerRef.current, r, resp.ttsLocales);
       await logLookup(lp, r, 0, null);
     },
     [logLookup],
@@ -447,7 +447,7 @@ export function useCounter(): CounterApi {
       setAnswer(r);
       setCandidates([]);
       setPhase("answered");
-      void speakerRef.current?.speak(r.phrase, resp.ttsLocales);
+      sayAnswer(speakerRef.current, r, resp.ttsLocales);
       await logLookup(null, r, 0, null);
     },
     [logLookup],
@@ -462,7 +462,7 @@ export function useCounter(): CounterApi {
     const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
     setUnsure(false);
     setPhase("answered");
-    void speakerRef.current?.speak(s.resolved.phrase, resp.ttsLocales);
+    sayAnswer(speakerRef.current, s.resolved, resp.ttsLocales);
     await logLookup(s.parsed, s.resolved, s.took, s.lang, s.llm);
   }, [logLookup]);
 
@@ -490,4 +490,10 @@ export function useCounter(): CounterApi {
     ready, phase, answer, candidates, items, online, canAsk: online || local || (ears !== "failed" && earsSaved()), gettingReady: ears === "getting", stt, tts: speech === "ok" ? tts : "device", errorText, unsure,
     start, stop, pick, tap, confirmSuggestion, rejectSuggestion, reset,
   };
+}
+
+/** Say a price. One the owner has not checked is followed by saying so. */
+function sayAnswer(speaker: Narrator | null, r: Resolved, locales: string[]): void {
+  if (!speaker) return;
+  void (r.unchecked ? speaker.speakAll([r.phrase, r.unchecked], locales) : speaker.speak(r.phrase, locales));
 }

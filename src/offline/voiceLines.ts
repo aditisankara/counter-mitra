@@ -66,7 +66,7 @@ export function linesToRecord(lang: string, items: { name: string; price: number
   const p = responseFor(lang, NONE).phrases;
   const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   return [...new Set([
-    p.unknown, p.sayAgain, p.chooseVariant,
+    p.unknown, p.sayAgain, p.chooseVariant, p.unchecked,
     // The shop's list as it ships, each said in one go: the most natural.
     ...items.map((i) => p.perUnit.replace("{item}", i.name).replace("{price}", String(i.price)).replace("{unit}", i.unit)),
     ...items.map((i) => i.name),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import EngineBadge from "../components/EngineBadge";
 import Icon from "../components/Icon";
+import ItemPrice from "../items/ItemPrice";
 import { rupees } from "../items/search";
 import { deviceId, setSharing, sharing } from "../diary/diary";
 import { earsProblem, watchEars, type EarsState } from "../offline/ears";
@@ -42,8 +43,10 @@ export default function CounterScreen() {
       unknown: sounds.unknown,
       silence: sounds.silence,
     };
-    map[c.phase]?.();
-  }, [c.phase]);
+    // A price the owner has not checked sounds different from a checked one.
+    if (c.phase === "answered" && c.answer?.unchecked) sounds.unchecked();
+    else map[c.phase]?.();
+  }, [c.phase, c.answer]);
 
   if (view === "grid") {
     return (
@@ -124,8 +127,9 @@ function Display({ c }: { c: CounterApi }) {
     return (
       <>
         <p className="d-item">{a.displayName ?? a.item.name}</p>
-        <p className="d-price">{rupees(a.priceRupees ?? 0)}</p>
+        <p className={`d-price${a.unchecked ? " unchecked" : ""}`} data-testid="counter-price">{rupees(a.priceRupees ?? 0)}</p>
         <p className="d-note">{a.quantityLabel ?? `per ${a.item.baseUnit}`}</p>
+        {a.unchecked && <p className="d-unchecked" data-testid="counter-price-unchecked"><b aria-hidden="true">?</b>{a.unchecked}</p>}
       </>
     );
   }
@@ -149,7 +153,7 @@ function Display({ c }: { c: CounterApi }) {
           {c.candidates.map((it) => (
             <button key={it.id} className="item-row" onClick={() => void c.pick(it)}>
               <span className="item-name">{it.name}</span>
-              {!c.unsure && <span className="item-price">{rupees(it.pricePerUnit)}<small>/{it.baseUnit}</small></span>}
+              {!c.unsure && <ItemPrice item={it} />}
             </button>
           ))}
         </div>
@@ -226,3 +230,4 @@ function MoreSheet({ onClose, onTour, onSetup }: { onClose: () => void; onTour: 
     </div>
   );
 }
+

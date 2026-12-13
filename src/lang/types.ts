@@ -24,6 +24,8 @@ export interface LangPhrases {
   confirmUpdate: string;
   /** Said after a confirmed update. */
   updateDone: string;
+  /** Shown and said after a price the owner has not checked yet (a starter estimate). */
+  unchecked: string;
 }
 
 export interface LangPack {
