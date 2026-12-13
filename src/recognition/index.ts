@@ -17,6 +17,7 @@ export { WebSpeechAdapter } from "./webSpeechAdapter";
 export { WisprRestAdapter } from "./wisprAdapter";
 export { OnDeviceAdapter, hearOnDevice, type ItemOf } from "./onDeviceAdapter";
 export { chooseEngine } from "./choose";
+export { Press } from "./press";
 export { MockAdapter } from "./mockAdapter";
 export { toBcp47 } from "./locale";
 

@@ -376,3 +376,6 @@ input[type="number"]::-webkit-inner-spin-button { display: none; }
 .tour-dots { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .tour-dots span { width: 7px; height: 7px; border-radius: 999px; background: var(--line); }
 .tour-dots .on { width: 20px; background: var(--accent); }
+
+/* Pressed, but the mic is not open yet. */
+.mic.opening { opacity: .5; }

@@ -3,6 +3,7 @@
 // offline, or playback is blocked.
 
 import { note } from "../diary/diary";
+import { coolMic, warmMic } from "../audio/recorder";
 import { arrayBufferToBase64, encodeWav } from "../audio/wav";
 import { recorded, type HowRecorded } from "../offline/voice";
 import { fetchEngines, noteServer } from "./engines";
@@ -100,6 +101,8 @@ async function play(url: string): Promise<void> {
   if (playing?.startsWith("blob:")) URL.revokeObjectURL(playing);
   playing = url;
   player ??= new Audio();
+  coolMic();
+  player.onended = warmMic; // ready for the next question
   player.src = url;
   // Rejects if autoplay is blocked.
   await player.play().catch((error) => { note("sound NOT PLAYED", { error }); throw error; });
