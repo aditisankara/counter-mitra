@@ -42,7 +42,9 @@ export async function sendWhatsapp(cfg, to, notice, fetchFn = fetch) {
     if (res.ok) return { ok: true };
     const { code } = await res.json().catch(() => ({}));
     // 63015/63016: not joined to the Sandbox, or no message from them in 24 hours.
-    return { ok: false, reason: code === 63015 || code === 63016 ? "not-joined" : "failed" };
+    // The code says what is wrong (20003: token) and holds nothing private.
+    console.warn(`Twilio refused a message: HTTP ${res.status}, code ${code ?? "none"}`);
+    return { ok: false, reason: code === 63015 || code === 63016 ? "not-joined" : "failed", code: code ?? res.status };
   } catch {
     return { ok: false, reason: "failed" };
   }
