@@ -8,6 +8,7 @@ import type { BaseUnit, Item } from "../../db/types";
 import { universalPack } from "../../lang";
 import type { CanonicalUnit } from "../../lang/types";
 import { buildMatchIndex, matchItem, normalize, toBaseQuantity, tokenize } from "../../parser";
+import { plainNumbers } from "../../parser/normalize";
 import { foldSpelling } from "../../parser/fuzzy";
 import { buildLexicon, type Lexicon } from "../../parser/lexicon";
 import type { IndexedItem } from "../../parser/match";
@@ -71,13 +72,12 @@ interface Token { text: string; stop?: boolean }
 const ENDINGS = ["ಯನ್ನು", "ನ್ನು", "ವನ್ನು", "ಯದು", "ಯ", "ಗೆ", "ದು", "ದ", "ನ", "ವು", "es", "s"].map((e) => normalize(e, pack));
 
 function tokens(raw: string): Token[] {
-  const text = raw
+  const text = plainNumbers(raw)
     .replace(/[​-‍]/g, "")
     .replace(/(\d),(?=\d{2,3}(\D|$))/g, "$1")
     .replace(/\b(note|write|jot|put|noted|wrote)\s+(it\s+|this\s+)?down\b/gi, "note ") // not "down" as in cheaper
     .replace(/₹/g, " rupees ").replace(/\/-/g, " rupees ").replace(/\brs\.?(?=\W|\d)/gi, " rupees ")
     .replace(/रु\.|रू\.|ರೂ\./g, " rupees ")
-    .replace(/\b1\s?\/\s?4\b|¼/g, " 0.25 ").replace(/\b1\s?\/\s?2\b|½/g, " 0.5 ").replace(/\b3\s?\/\s?4\b|¾/g, " 0.75 ")
     .replace(/(?<!\d)1\s?-?\s?ಕ್ಕೆ/g, " ಒಂದಕ್ಕೆ ")
     .replace(/\/\s*(?=\p{L})/gu, " per ")
     .replace(/\bk\.?\s?g\.?(?=\W|$)/gi, "kg ").replace(/ಕೆ\.?\s?ಜಿ\.?/g, "ಕೆಜಿ").replace(/के\.?\s?जी\.?/g, "केजी")

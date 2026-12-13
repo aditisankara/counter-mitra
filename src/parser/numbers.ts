@@ -12,6 +12,18 @@ function numberValue(token: string, lex: Lexicon): number | null {
 }
 
 /**
+ * Does the next number go on with this one ("two" "hundred" "fifty"), or start
+ * another? "1 2 kg" is two numbers. Adding them up would quote the price of three.
+ */
+function goesOn(before: string, next: string, lex: Lexicon): boolean {
+  const a = numberValue(before, lex)!, b = numberValue(next, lex)!;
+  if (!DIGIT_RE.test(next) && (b === 100 || b === 1000)) return true;
+  if (a >= 100 && a % 100 === 0) return b < 100;
+  if (DIGIT_RE.test(before) || DIGIT_RE.test(next)) return false;
+  return (a >= 20 && a < 100 && a % 10 === 0 && b < 10) || (a >= 1 && a <= 9 && b >= 10 && b < 100); // "forty eight", "two fifty"
+}
+
+/**
  * Compose a run of number tokens into one value.
  * "forty eight" -> 48, "two hundred fifty" -> 250, "48" -> 48, "2" "hundred" -> 200.
  */
@@ -27,7 +39,8 @@ export function composeNumber(tokens: string[], lex: Lexicon): number | null {
     else if (v === 1000) {
       total += (current || 1) * 1000;
       current = 0;
-    } else current += v;
+    } else if (current >= 1 && current <= 9 && v >= 10 && v < 100) current = current * 100 + v; // "two fifty"
+    else current += v;
   }
   return seen ? total + current : null;
 }
@@ -58,6 +71,7 @@ export function extractNumeric(tokens: string[], lex: Lexicon): NumericExtract {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (numberValue(t, lex) !== null) {
+      if (run.length && !goesOn(run[run.length - 1], t, lex)) flush();
       run.push(t);
       continue;
     }

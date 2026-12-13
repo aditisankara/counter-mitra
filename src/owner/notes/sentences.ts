@@ -60,6 +60,10 @@ export const SENTENCES: Record<"en" | "hi" | "kn", Case[]> = {
     ["Restocked half a kilo of cloves", { item: "Clove", stock: 0.5 }],
     ["Restocked 500 grams of cardamom", { item: "Cardamom", stock: 0.5 }],
     ["I restocked 200 eggs", { item: "Eggs", stock: 200 }],
+    ["Restocked 12 1/2 kg sugar", sugar({ stock: 12.5 })],
+    ["I restocked 1½ kg of cloves", { item: "Clove", stock: 1.5 }],
+    ["Restocked 1,000 kg sugar", sugar({ stock: 1000 })],
+    ["Sugar 1/2 kg 24 rupees", sugar({ price: 48 })],
     ["I bought 50 kg of sugar at 40 rupees a kg", sugar({ stock: 50, cost: 40 })],
     ["I bought 50 kg of sugar for 2000 rupees", sugar({ stock: 50, cost: 40 })],
     // Both
