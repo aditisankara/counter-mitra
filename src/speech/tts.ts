@@ -2,6 +2,7 @@
 // proxy (/api/tts holds the key). Falls back to the device voice when it's off,
 // offline, or playback is blocked.
 
+import { note } from "../diary/diary";
 import { arrayBufferToBase64, encodeWav } from "../audio/wav";
 import { recorded, type HowRecorded } from "../offline/voice";
 import { fetchEngines, noteServer } from "./engines";
@@ -68,6 +69,7 @@ async function voiceClip(text: string, language: string, baseUrl: string, waitMs
   const key = clipKey(text, language);
   const store = await clipStore();
 
+  const t = performance.now();
   const res = await fetch(`${baseUrl}/api/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -75,6 +77,7 @@ async function voiceClip(text: string, language: string, baseUrl: string, waitMs
     signal: AbortSignal.timeout(waitMs),
   });
   noteServer(true, res.status);
+  note("api tts", { status: res.status, ms: performance.now() - t });
   if (!res.ok) return null;
   const data = (await res.json()) as { audio?: string; format?: string };
   if (!data.audio) return null;
@@ -98,7 +101,8 @@ async function play(url: string): Promise<void> {
   playing = url;
   player ??= new Audio();
   player.src = url;
-  await player.play(); // rejects if autoplay is blocked
+  // Rejects if autoplay is blocked.
+  await player.play().catch((error) => { note("sound NOT PLAYED", { error }); throw error; });
 }
 
 /** Speak `text` if Sarvam has said exactly this before. */

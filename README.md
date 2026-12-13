@@ -183,6 +183,19 @@ every price change. Helpers can never change prices.
 and export accuracy + latency as a spreadsheet — and compare engines. These
 transcripts become parser test cases.
 
+## When something goes wrong: the diary
+
+The app writes down every step of every question (`src/diary/diary.ts`): which engine
+listened and why, how long and loud the recording was, what was heard, the answer, the
+voice used, timings and errors. It stays on the phone, works offline, and holds the last
+400 entries.
+
+It is sent to our own server (`POST /api/diary`) only where **More → Send problem
+reports** is on. That is the default in the iPhone app and off for everyone else. It
+never holds recordings, the PIN, keys or phone numbers. The Node server appends to
+`data/diary.jsonl`; the Cloudflare Worker uses D1 (`scripts/diary.sql`). Nothing can be
+read back over the web, and entries are deleted after 14 days.
+
 ## Adding a language
 
 1. Copy `src/lang/packs/template.ts` to a new file, give it a unique `id`.

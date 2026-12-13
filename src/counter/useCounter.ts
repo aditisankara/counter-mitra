@@ -1,5 +1,6 @@
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beginRequest, endRequest, note } from "../diary/diary";
 import type { EngineKind } from "../components/EngineBadge";
 import { db, getSettings } from "../db/db";
 import type { Item, Interpretation, LookupLog } from "../db/types";
@@ -266,7 +267,9 @@ export function useCounter(): CounterApi {
   );
 
   const start = useCallback(async () => {
-    if (!ready || !adapterRef.current) return;
+    if (!ready || !adapterRef.current) { note("pressed too early", { ready }); return; }
+    const pressed = performance.now();
+    beginRequest("counter", { language: replyLanguageFor(replyLangRef.current, null, pickedLangRef.current), items: items.length });
     setErrorText(null);
     setAnswer(null);
     setCandidates([]);
@@ -292,16 +295,19 @@ export function useCounter(): CounterApi {
       // Released before the mic opened (a quick tap): don't get stuck listening.
       if (controllerRef.current !== controller) {
         controller.cancel();
+        endRequest("answer", { outcome: "let go before the mic opened", ms: performance.now() - pressed });
         setPhase("silence");
         return;
       }
+      note("mic open", { ms: performance.now() - pressed });
       setPhase("listening");
     } catch (e) {
+      endRequest("answer", { outcome: "ERROR starting", error: e });
       controllerRef.current = null;
       setErrorText(String(e));
       setPhase("error");
     }
-  }, [ready]);
+  }, [ready, items]);
 
   const stop = useCallback(async () => {
     const controller = controllerRef.current;
@@ -326,6 +332,7 @@ export function useCounter(): CounterApi {
       const replyCode = baseLang(langForReply) || "en"; // item-name language
 
       if (!result.transcript) {
+        endRequest("answer", { outcome: "nothing heard", by: result.adapterId, ms: took });
         setPhase("silence");
         void speaker.speak(resp.phrases.sayAgain, resp.ttsLocales);
         await logLookup(null, {
@@ -345,6 +352,10 @@ export function useCounter(): CounterApi {
         if (guesses.length) r = { ...r, outcome: "unknown", item: null, candidates: [], priceRupees: null, phrase: resp.phrases.unknown, guesses };
       }
 
+      endRequest("answer", {
+        outcome: r.guesses?.length ? "asks: did you mean" : r.outcome, by: result.adapterId, ms: took, heard: result.transcript, language: result.detectedLanguage,
+        item: r.item?.name, amount: r.quantityLabel, price: r.priceRupees, options: (r.guesses ?? r.candidates).map((i) => i.name).join(", ") || undefined,
+      });
       if (r.outcome === "answered") {
         setAnswer(r);
         setPhase("answered");
@@ -397,6 +408,7 @@ export function useCounter(): CounterApi {
         await logLookup(parsed, r, took, result.detectedLanguage);
       }
     } catch (e) {
+      endRequest("answer", { outcome: "ERROR", error: e, ms: performance.now() - t0 });
       setErrorText(String(e));
       setPhase("error");
     }
@@ -414,6 +426,7 @@ export function useCounter(): CounterApi {
       const r = resolveForItem(
         item, lp?.quantity ?? null, lp?.unit ?? null, qtyBase, respPack, "answered", replyCode,
       );
+      note("picked", { item: item.name, price: r.priceRupees });
       suggestionRef.current = null;
       setAnswer(r);
       setCandidates([]);
@@ -443,6 +456,7 @@ export function useCounter(): CounterApi {
   const confirmSuggestion = useCallback(async () => {
     const s = suggestionRef.current;
     if (!s?.resolved) return;
+    note("said yes", { item: s.resolved.item?.name, price: s.resolved.priceRupees });
     suggestionRef.current = null;
     const pack = packRef.current!;
     const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
@@ -455,6 +469,7 @@ export function useCounter(): CounterApi {
   const rejectSuggestion = useCallback(async () => {
     const s = suggestionRef.current;
     if (!s) return;
+    note("said none of these", { heard: s.parsed.raw });
     suggestionRef.current = null;
     const pack = packRef.current!;
     const resp = responseFor(replyLanguageFor(replyLangRef.current, s.lang, pickedLangRef.current), { phrases: pack.phrases, ttsLocales: pack.ttsLocales });
