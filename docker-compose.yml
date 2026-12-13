@@ -7,6 +7,22 @@
 # .env file (compose reads it automatically) or export it; it stays server-side.
 
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: counter_mitra
+      POSTGRES_USER: counter_mitra
+      POSTGRES_PASSWORD: counter_mitra_local
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U counter_mitra -d counter_mitra"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   app:
     build: .
     ports:
@@ -18,18 +34,22 @@ services:
       - SARVAM_MODEL=${SARVAM_MODEL:-saaras:v4}
       - SARVAM_STT_URL=${SARVAM_STT_URL:-https://api.sarvam.ai/speech-to-text}
       - WISPRFLOW_API_KEY=${WISPRFLOW_API_KEY:-}
-      - DATABASE_URL=${DATABASE_URL:-}
+      - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgres://counter_mitra:counter_mitra_local@db:5432/counter_mitra}
       - DATA_GOV_API_KEY=${DATA_GOV_API_KEY:-}
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
       - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
       - TWILIO_WHATSAPP_FROM=${TWILIO_WHATSAPP_FROM:-}
       - TWILIO_WHATSAPP_TO=${TWILIO_WHATSAPP_TO:-}
       - TWILIO_WHATSAPP_CONTENT_SID=${TWILIO_WHATSAPP_CONTENT_SID:-}
-      - DEMO_SHOP_KEYS=${DEMO_SHOP_KEYS:-}
+      - DEMO_SHOP_KEYS=${COMPOSE_DEMO_SHOP_KEYS:-demo-shop=counter-mitra-local-demo-key}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
     volumes:
       - alerts:/app/data # who to alert; survives rebuilds
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   alerts:
+  postgres:

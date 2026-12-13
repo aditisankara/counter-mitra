@@ -23,6 +23,11 @@ one client from reading or writing another shop's catalogue. This mechanism is
 for the demo only and can later be replaced with device registration without
 changing catalogue records or endpoint payloads.
 
+In the PWA, enter this key under **Owner → Settings → Cloud catalogue**. On the
+first connection an empty PostgreSQL shop is bootstrapped from IndexedDB,
+including its existing price history. IndexedDB remains the offline cache; later
+edits are placed in an outbox and retried when the app can reach the server.
+
 ## Money and identifiers
 
 - Prices are non-negative integer paise. `4500` means ₹45.00.
@@ -125,3 +130,48 @@ X-Shop-Key: a-long-demo-key
 ```
 
 History is returned newest first, up to 200 entries.
+
+## Offline item upsert
+
+The PWA collapses multiple offline edits to an item into its latest complete
+snapshot. `baseVersion: 0` creates it; a positive version updates it.
+
+```http
+PUT /api/v1/items/75ed7ef7-8390-4a4e-a049-23f58df83c22
+Content-Type: application/json
+X-Shop-Key: a-long-demo-key
+```
+
+```json
+{
+  "mutationId": "a45ed213-a1c8-4dab-9f34-238e01f9abf3",
+  "baseVersion": 2,
+  "item": {
+    "name": "Sugar",
+    "aliases": ["chini", "sakkare"],
+    "baseUnit": "kg",
+    "pricePaise": 4800,
+    "variantGroup": null
+  }
+}
+```
+
+The mutation is idempotent. A changed price also adds a PostgreSQL history row
+inside the same transaction.
+
+## Offline item delete
+
+```http
+DELETE /api/v1/items/75ed7ef7-8390-4a4e-a049-23f58df83c22
+Content-Type: application/json
+X-Shop-Key: a-long-demo-key
+```
+
+```json
+{
+  "mutationId": "a45ed213-a1c8-4dab-9f34-238e01f9abf3",
+  "baseVersion": 3
+}
+```
+
+Deletes are soft deletes on PostgreSQL and are removed from catalogue reads.

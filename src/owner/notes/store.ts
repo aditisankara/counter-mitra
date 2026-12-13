@@ -1,6 +1,7 @@
 import { db } from "../../db/db";
 import type { Item, PriceChange, Restock } from "../../db/types";
 import { priceChangeEntry } from "../ownerData";
+import { queueItemUpsert } from "../../sync/catalogueSync";
 import type { Note } from "./understand";
 
 const DAY = 24 * 3600_000;
@@ -20,7 +21,7 @@ export interface Saved {
 
 /** Write everything down together, or nothing. */
 export async function saveNotes(notes: Note[], said: string, now = Date.now()): Promise<Saved[]> {
-  return db.transaction("rw", db.items, db.priceHistory, db.restocks, async () => {
+  const saved = await db.transaction("rw", db.items, db.priceHistory, db.restocks, async () => {
     const out: Saved[] = [];
     for (const n of notes) {
       const item = await db.items.get(n.item.id as number);
@@ -44,6 +45,8 @@ export async function saveNotes(notes: Note[], said: string, now = Date.now()): 
     }
     return out;
   });
+  for (const row of saved) if (row.undo.historyId !== undefined) await queueItemUpsert(row.itemId);
+  return saved;
 }
 
 export async function undoNotes(saved: Saved[]): Promise<void> {
@@ -56,6 +59,7 @@ export async function undoNotes(saved: Saved[]): Promise<void> {
       }
     }
   });
+  for (const row of saved) if (row.undo.historyId !== undefined) await queueItemUpsert(row.itemId);
 }
 
 export interface LastRestock {

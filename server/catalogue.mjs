@@ -106,6 +106,52 @@ export function validatePriceMutation(input) {
   };
 }
 
+export function validateItemMutation(input, itemId) {
+  if (!input || typeof input !== "object") {
+    throw new ApiError(400, "invalid_mutation", "Mutation body must be an object");
+  }
+  if (typeof input.mutationId !== "string" || !UUID.test(input.mutationId)) {
+    throw new ApiError(400, "invalid_mutation", "mutationId must be a UUID");
+  }
+  if (!Number.isSafeInteger(input.baseVersion) || input.baseVersion < 0) {
+    throw new ApiError(400, "invalid_mutation", "baseVersion must be zero or a positive integer");
+  }
+  return {
+    mutationId: input.mutationId,
+    baseVersion: input.baseVersion,
+    item: validateCatalogueItem({ ...input.item, id: itemId }),
+  };
+}
+
+export function validateDeleteMutation(input) {
+  if (!input || typeof input !== "object" || typeof input.mutationId !== "string" || !UUID.test(input.mutationId)) {
+    throw new ApiError(400, "invalid_mutation", "mutationId must be a UUID");
+  }
+  if (!Number.isSafeInteger(input.baseVersion) || input.baseVersion < 1) {
+    throw new ApiError(400, "invalid_mutation", "baseVersion must be a positive integer");
+  }
+  return { mutationId: input.mutationId, baseVersion: input.baseVersion };
+}
+
+export function validateBootstrapHistory(input, itemIds) {
+  if (input == null) return [];
+  if (!Array.isArray(input) || input.length > 20_000) {
+    throw new ApiError(400, "invalid_history", "priceHistory must be an array of at most 20000 entries");
+  }
+  return input.map((row, index) => {
+    const oldPricePaise = row?.oldPricePaise == null ? null : row.oldPricePaise;
+    const recordedAt = new Date(row?.recordedAt);
+    if (!itemIds.has(row?.itemId) || typeof row?.mutationId !== "string" || !UUID.test(row.mutationId)
+      || (oldPricePaise != null && (!Number.isSafeInteger(oldPricePaise) || oldPricePaise < 0))
+      || !Number.isSafeInteger(row?.newPricePaise) || row.newPricePaise < 0
+      || typeof row?.source !== "string" || !row.source.trim() || row.source.length > 40
+      || Number.isNaN(recordedAt.getTime())) {
+      throw new ApiError(400, "invalid_history", `Price history entry ${index + 1} is invalid`);
+    }
+    return { ...row, oldPricePaise, source: row.source.trim(), recordedAt };
+  });
+}
+
 function mapItem(row) {
   return {
     id: row.id,
@@ -167,6 +213,7 @@ export function createCatalogueRouter({ sql }) {
     if (new Set(items.map((item) => item.id)).size !== items.length) {
       throw new ApiError(400, "invalid_bootstrap", "Item ids must be unique");
     }
+    const priceHistory = validateBootstrapHistory(req.body.priceHistory, new Set(items.map((item) => item.id)));
 
     const outcome = await sql.begin(async (tx) => {
       await tx`select id from shops where id = ${req.shop.id} for update`;
@@ -180,6 +227,7 @@ export function createCatalogueRouter({ sql }) {
       const [{ count }] = await tx`select count(*)::int as count from items where shop_id = ${req.shop.id}`;
       if (count > 0) throw new ApiError(409, "catalogue_exists", "This shop already has items");
 
+      const historyItems = new Set(priceHistory.map((row) => row.itemId));
       for (const item of items) {
         await tx`
           insert into items (id, shop_id, name, aliases, base_unit, price_paise, variant_group)
@@ -188,11 +236,23 @@ export function createCatalogueRouter({ sql }) {
             ${item.baseUnit}, ${item.pricePaise}, ${item.variantGroup}
           )
         `;
+        if (!historyItems.has(item.id)) {
+          await tx`
+            insert into price_history (
+              shop_id, item_id, old_price_paise, new_price_paise, source, mutation_id
+            ) values (
+              ${req.shop.id}, ${item.id}, null, ${item.pricePaise}, 'bootstrap', ${randomUUID()}
+            )
+          `;
+        }
+      }
+      for (const row of priceHistory) {
         await tx`
           insert into price_history (
-            shop_id, item_id, old_price_paise, new_price_paise, source, mutation_id
+            shop_id, item_id, old_price_paise, new_price_paise, source, mutation_id, recorded_at
           ) values (
-            ${req.shop.id}, ${item.id}, null, ${item.pricePaise}, 'bootstrap', ${randomUUID()}
+            ${req.shop.id}, ${row.itemId}, ${row.oldPricePaise}, ${row.newPricePaise},
+            ${row.source}, ${row.mutationId}, ${row.recordedAt}
           )
         `;
       }
@@ -261,6 +321,119 @@ export function createCatalogueRouter({ sql }) {
     });
 
     res.json({ status: result.status, item: mapItem(result.item) });
+  }));
+
+  // Full item upsert used by the offline outbox. baseVersion=0 creates an item;
+  // positive versions update it with optimistic concurrency.
+  router.put("/items/:itemId", asyncRoute(async (req, res) => {
+    if (!UUID.test(req.params.itemId)) throw new ApiError(400, "invalid_item_id", "itemId must be a UUID");
+    const mutation = validateItemMutation(req.body, req.params.itemId);
+    const result = await sql.begin(async (tx) => {
+      const [replay] = await tx`
+        select item_id, kind from catalogue_mutations
+        where shop_id = ${req.shop.id} and mutation_id = ${mutation.mutationId}
+      `;
+      if (replay) {
+        if (replay.item_id !== req.params.itemId || replay.kind !== "upsert") {
+          throw new ApiError(409, "mutation_reused", "mutationId was already used for another change");
+        }
+        const [current] = await tx`
+          select id, name, aliases, base_unit, price_paise, variant_group,
+                 version, created_at, updated_at
+          from items where shop_id = ${req.shop.id} and id = ${req.params.itemId} and deleted_at is null
+        `;
+        if (!current) throw new ApiError(404, "item_not_found", "Item was not found in this shop");
+        return { status: "replayed", item: current };
+      }
+
+      const [current] = await tx`
+        select * from items where shop_id = ${req.shop.id} and id = ${req.params.itemId} for update
+      `;
+      if (!current) {
+        if (mutation.baseVersion !== 0) throw new ApiError(404, "item_not_found", "Item was not found in this shop");
+        const [created] = await tx`
+          insert into items (id, shop_id, name, aliases, base_unit, price_paise, variant_group)
+          values (
+            ${mutation.item.id}, ${req.shop.id}, ${mutation.item.name}, ${tx.json(mutation.item.aliases)},
+            ${mutation.item.baseUnit}, ${mutation.item.pricePaise}, ${mutation.item.variantGroup}
+          )
+          returning id, name, aliases, base_unit, price_paise, variant_group,
+                    version, created_at, updated_at
+        `;
+        await tx`
+          insert into price_history (shop_id, item_id, old_price_paise, new_price_paise, source, mutation_id)
+          values (${req.shop.id}, ${mutation.item.id}, null, ${mutation.item.pricePaise}, 'client-create', ${mutation.mutationId})
+        `;
+        await tx`
+          insert into catalogue_mutations (shop_id, mutation_id, item_id, kind)
+          values (${req.shop.id}, ${mutation.mutationId}, ${mutation.item.id}, 'upsert')
+        `;
+        return { status: "created", item: created };
+      }
+      if (current.deleted_at) throw new ApiError(409, "item_deleted", "Item was deleted on another device");
+      if (Number(current.version) !== mutation.baseVersion) {
+        throw new ApiError(409, "version_conflict", "Item changed on another device", {
+          currentVersion: Number(current.version), currentPricePaise: Number(current.price_paise),
+        });
+      }
+      const [updated] = await tx`
+        update items
+        set name = ${mutation.item.name}, aliases = ${tx.json(mutation.item.aliases)},
+            base_unit = ${mutation.item.baseUnit}, price_paise = ${mutation.item.pricePaise},
+            variant_group = ${mutation.item.variantGroup}, version = version + 1, updated_at = now()
+        where shop_id = ${req.shop.id} and id = ${req.params.itemId}
+        returning id, name, aliases, base_unit, price_paise, variant_group,
+                  version, created_at, updated_at
+      `;
+      if (Number(current.price_paise) !== mutation.item.pricePaise) {
+        await tx`
+          insert into price_history (shop_id, item_id, old_price_paise, new_price_paise, source, mutation_id)
+          values (${req.shop.id}, ${req.params.itemId}, ${current.price_paise}, ${mutation.item.pricePaise}, 'client-sync', ${mutation.mutationId})
+        `;
+      }
+      await tx`
+        insert into catalogue_mutations (shop_id, mutation_id, item_id, kind)
+        values (${req.shop.id}, ${mutation.mutationId}, ${req.params.itemId}, 'upsert')
+      `;
+      return { status: "updated", item: updated };
+    });
+    res.status(result.status === "created" ? 201 : 200).json({ status: result.status, item: mapItem(result.item) });
+  }));
+
+  router.delete("/items/:itemId", asyncRoute(async (req, res) => {
+    if (!UUID.test(req.params.itemId)) throw new ApiError(400, "invalid_item_id", "itemId must be a UUID");
+    const mutation = validateDeleteMutation(req.body);
+    const status = await sql.begin(async (tx) => {
+      const [replay] = await tx`
+        select item_id, kind from catalogue_mutations
+        where shop_id = ${req.shop.id} and mutation_id = ${mutation.mutationId}
+      `;
+      if (replay) {
+        if (replay.item_id !== req.params.itemId || replay.kind !== "delete") {
+          throw new ApiError(409, "mutation_reused", "mutationId was already used for another change");
+        }
+        return "replayed";
+      }
+      const [item] = await tx`
+        select version, deleted_at from items
+        where shop_id = ${req.shop.id} and id = ${req.params.itemId} for update
+      `;
+      if (!item) throw new ApiError(404, "item_not_found", "Item was not found in this shop");
+      if (item.deleted_at) return "deleted";
+      if (Number(item.version) !== mutation.baseVersion) {
+        throw new ApiError(409, "version_conflict", "Item changed on another device", { currentVersion: Number(item.version) });
+      }
+      await tx`
+        update items set deleted_at = now(), version = version + 1, updated_at = now()
+        where shop_id = ${req.shop.id} and id = ${req.params.itemId}
+      `;
+      await tx`
+        insert into catalogue_mutations (shop_id, mutation_id, item_id, kind)
+        values (${req.shop.id}, ${mutation.mutationId}, ${req.params.itemId}, 'delete')
+      `;
+      return "deleted";
+    });
+    res.json({ status });
   }));
 
   router.get("/items/:itemId/prices", asyncRoute(async (req, res) => {

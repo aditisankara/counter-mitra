@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type {
+  CatalogueSyncOperation,
   Item,
   LabClip,
   LookupLog,
@@ -32,6 +33,7 @@ export class CounterMitraDB extends Dexie {
   mandiMarketPrices!: Table<MandiMarketPrice, [string, string]>;
   mandiPriceHistory!: Table<MandiPricePoint, number>;
   ownerAssistantEvents!: Table<OwnerAssistantEvent, number>;
+  catalogueSyncOutbox!: Table<CatalogueSyncOperation, number>;
 
   constructor(name = "counter-mitra") {
     super(name);
@@ -64,6 +66,9 @@ export class CounterMitraDB extends Dexie {
     });
     // v5 adds the owner's notes of stock coming in.
     this.version(5).stores({ restocks: "++id, itemId, at" });
+    // v6 connects the offline catalogue to PostgreSQL. Item mapping fields are
+    // stored inline; the outbox keeps only the latest intent per local item.
+    this.version(6).stores({ catalogueSyncOutbox: "itemId, createdAt, kind" });
   }
 }
 

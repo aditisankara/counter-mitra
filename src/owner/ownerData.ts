@@ -1,5 +1,6 @@
 import { db } from "../db/db";
 import type { BaseUnit, Item, PriceChange, Restock } from "../db/types";
+import { queueItemDelete, queueItemUpsert, syncCatalogue } from "../sync/catalogueSync";
 
 const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
 const HISTORY_SOURCES = new Set<PriceChange["source"]>(["seed", "owner-voice", "owner-typed", "import"]);
@@ -139,6 +140,7 @@ export async function updatePrice(
     await db.priceHistory.add(priceChangeEntry(item, newPrice, source, now));
     await db.items.update(itemId, { pricePerUnit: newPrice, updatedAt: now });
   });
+  await queueItemUpsert(itemId);
 }
 
 export async function addItem(data: {
@@ -150,7 +152,7 @@ export async function addItem(data: {
 }, source: PriceChange["source"] = "owner-typed"): Promise<number> {
   if (!validPrice(data.pricePerUnit)) throw new Error("Invalid price");
   const now = Date.now();
-  return db.transaction("rw", db.items, db.priceHistory, async () => {
+  const id = await db.transaction("rw", db.items, db.priceHistory, async () => {
     const id = (await db.items.add({
       ...data,
       variantGroup: data.variantGroup ?? null,
@@ -162,6 +164,8 @@ export async function addItem(data: {
     });
     return id;
   });
+  await queueItemUpsert(id);
+  return id;
 }
 
 export async function editItem(
@@ -178,10 +182,14 @@ export async function editItem(
     }
     await db.items.update(id, { ...patch, updatedAt: now });
   });
+  await queueItemUpsert(id);
 }
 
 export async function deleteItem(id: number): Promise<void> {
+  const item = await db.items.get(id);
+  if (item) await queueItemDelete(item);
   await db.items.delete(id);
+  void syncCatalogue().catch(() => undefined);
 }
 
 export async function addAlias(itemId: number, alias: string): Promise<void> {
@@ -190,6 +198,7 @@ export async function addAlias(itemId: number, alias: string): Promise<void> {
   const a = alias.trim();
   if (!a || item.aliases.includes(a)) return;
   await db.items.update(itemId, { aliases: [...item.aliases, a], updatedAt: Date.now() });
+  await queueItemUpsert(itemId);
 }
 
 export async function addMissingAsItem(
@@ -290,5 +299,7 @@ export async function importBundle(
     const notes = (bundle.restocks ?? []).filter((r) => !have.has(`${r.itemName}|${r.at}|${r.quantity}`));
     if (notes.length) await db.restocks.bulkAdd(notes.map(({ id: _old, ...r }) => ({ ...r, itemId: restoredIds.get(r.itemId) ?? -1 })));
   });
+  for (const item of await db.items.toArray()) if (item.id != null) await queueItemUpsert(item.id, false);
+  void syncCatalogue().catch(() => undefined);
   return { added, updated };
 }

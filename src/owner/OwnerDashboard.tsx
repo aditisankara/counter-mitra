@@ -19,6 +19,7 @@ import MissingItems from "./sections/MissingItems";
 import PriceAlerts from "./sections/PriceAlerts";
 import Stock from "./sections/Stock";
 import PriceHistory from "./sections/PriceHistory";
+import { saveCatalogueShopKey, syncCatalogue } from "../sync/catalogueSync";
 
 type Page =
   | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" | "alerts" | "stock" }
@@ -166,13 +167,35 @@ function SettingsPage({ open, onChange, onReplayTour }: {
   onReplayTour: () => void;
 }) {
   const [s, setS] = useState<Settings | null>(null);
-  useEffect(() => { void getSettings().then(setS); }, []);
+  const [shopKey, setShopKey] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [pendingSync, setPendingSync] = useState(0);
+  useEffect(() => {
+    void Promise.all([getSettings(), db.catalogueSyncOutbox.count()]).then(([settings, count]) => {
+      setS(settings); setShopKey(settings.catalogueShopKey ?? import.meta.env.VITE_SHOP_KEY ?? ""); setPendingSync(count);
+    });
+  }, []);
   if (!s) return <p className="muted">Loading…</p>;
 
   const save = async (patch: Partial<Settings>) => {
     setS({ ...s, ...patch });
     await db.settings.update("singleton", patch);
     onChange();
+  };
+
+  const runSync = async () => {
+    setSyncing(true);
+    try {
+      if (shopKey.trim() !== (s.catalogueShopKey ?? "")) await saveCatalogueShopKey(shopKey);
+      else await syncCatalogue();
+    } catch { /* status is persisted and shown below */ }
+    const [settings, count] = await Promise.all([getSettings(), db.catalogueSyncOutbox.count()]);
+    setS(settings); setPendingSync(count); setSyncing(false); onChange();
+  };
+
+  const disconnectSync = async () => {
+    await db.settings.update("singleton", { catalogueShopKey: "", catalogueSyncError: null });
+    setShopKey(""); setS({ ...s, catalogueShopKey: "", catalogueSyncError: null }); onChange();
   };
 
   return (
@@ -213,6 +236,21 @@ function SettingsPage({ open, onChange, onReplayTour }: {
           <span>Demo market data<small>Clearly labelled sample history; never mixed with live rates</small></span>
           <input type="checkbox" role="switch" className="switch" checked={s.ownerDemoMode ?? false} onChange={(e) => void save({ ownerDemoMode: e.target.checked })} />
         </label>
+      </div>
+
+      <h2 className="group">Cloud catalogue</h2>
+      <div className="card">
+        <p className="muted">PostgreSQL is the durable catalogue; this device keeps an offline copy and retries unsynced edits.</p>
+        <label className="field">
+          Shop key
+          <input type="password" autoComplete="off" value={shopKey} placeholder="Configured DEMO_SHOP_KEYS secret" onChange={(e) => setShopKey(e.target.value)} />
+        </label>
+        <button className="primary wide-btn" disabled={syncing || !shopKey.trim()} onClick={() => void runSync()}>
+          {syncing ? "Syncing…" : s.catalogueLastSyncedAt ? "Sync now" : "Connect and migrate"}
+        </button>
+        {s.catalogueLastSyncedAt && <p className="muted">Last synced {new Date(s.catalogueLastSyncedAt).toLocaleString()}{pendingSync ? ` · ${pendingSync} pending` : " · all changes saved"}</p>}
+        {s.catalogueSyncError && <p className="error">{s.catalogueSyncError}</p>}
+        {s.catalogueShopKey && <button className="text-btn wide-btn" onClick={() => void disconnectSync()}>Disconnect cloud catalogue</button>}
       </div>
 
       <h2 className="group">Help and security</h2>

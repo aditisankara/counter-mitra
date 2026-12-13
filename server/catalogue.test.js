@@ -3,6 +3,9 @@ import {
   hashShopKey,
   parseDemoShopKeys,
   validateCatalogueItem,
+  validateBootstrapHistory,
+  validateDeleteMutation,
+  validateItemMutation,
   validatePriceMutation,
 } from "./catalogue.mjs";
 
@@ -58,5 +61,31 @@ describe("price mutation validation", () => {
       pricePaise: 4800,
       baseVersion: 3,
     });
+  });
+});
+
+describe("offline catalogue mutation validation", () => {
+  const itemId = "75ed7ef7-8390-4a4e-a049-23f58df83c22";
+  const mutationId = "a45ed213-a1c8-4dab-9f34-238e01f9abf3";
+
+  it("accepts an idempotent create/upsert", () => {
+    expect(validateItemMutation({
+      mutationId, baseVersion: 0,
+      item: { name: "Sugar", aliases: ["chini"], baseUnit: "kg", pricePaise: 4800 },
+    }, itemId)).toMatchObject({ mutationId, baseVersion: 0, item: { id: itemId, pricePaise: 4800 } });
+  });
+
+  it("requires a positive version for deletes", () => {
+    expect(validateDeleteMutation({ mutationId, baseVersion: 2 })).toEqual({ mutationId, baseVersion: 2 });
+    expect(() => validateDeleteMutation({ mutationId, baseVersion: 0 })).toThrow(/positive/);
+  });
+
+  it("validates migrated local history against bootstrapped item ids", () => {
+    const rows = validateBootstrapHistory([{
+      itemId, oldPricePaise: 4500, newPricePaise: 4800, source: "owner-typed",
+      mutationId, recordedAt: "2026-12-13T10:00:00.000Z",
+    }], new Set([itemId]));
+    expect(rows[0]).toMatchObject({ itemId, oldPricePaise: 4500, newPricePaise: 4800 });
+    expect(rows[0].recordedAt).toBeInstanceOf(Date);
   });
 });

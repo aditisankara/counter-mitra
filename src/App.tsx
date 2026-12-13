@@ -4,6 +4,7 @@ import { seedIfEmpty } from "./db/seed";
 import { maybeRefreshMandi } from "./mandi/mandiData";
 import CounterScreen from "./counter/CounterScreen";
 import PageHead from "./components/PageHead";
+import { syncCatalogue } from "./sync/catalogueSync";
 
 // Only the counter loads up front. The rest is fetched once the counter is usable,
 // so it is also there offline.
@@ -29,10 +30,12 @@ export default function App() {
 
   useEffect(() => {
     void requestPersistentStorage();
-    // Seed first, then (once) try the daily mandi refresh. The 24h guard + the
-    // "no state configured" guard make this a no-op on most opens and whenever
-    // the feature isn't set up, so it's safe to fire on every launch.
-    void seedIfEmpty()
+    // Pull before seeding so a new device adopts an existing PostgreSQL
+    // catalogue instead of uploading the built-in defaults as extra items.
+    // A brand-new shop still seeds locally, then bootstraps the remote store.
+    void syncCatalogue().catch(() => false)
+      .then(() => seedIfEmpty())
+      .then(() => syncCatalogue().catch(() => false))
       .finally(() => setSeeded(true))
       .then(() => maybeRefreshMandi());
     const prefetch = window.setTimeout(() => { void loadOwner().catch(() => undefined); }, 4000);

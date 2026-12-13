@@ -6,6 +6,10 @@ export type BaseUnit = "kg" | "g" | "litre" | "piece" | "bunch";
 
 export interface Item {
   id?: number;
+  /** Stable PostgreSQL/API id. Local numeric ids remain the IndexedDB keys. */
+  remoteId?: string;
+  /** Last server version applied to this offline cache row. */
+  remoteVersion?: number;
   /** Display name, in the owner's language/script. e.g. "Sugar" / "चीनी". */
   name: string;
   /**
@@ -239,6 +243,26 @@ export interface OwnerAssistantEvent {
   confirmed: boolean;
 }
 
+/** Latest unsynced catalogue intent for one local item. Entries are collapsed by itemId. */
+export interface CatalogueSyncOperation {
+  /** Local item id; also the IndexedDB primary key so only the latest intent is kept. */
+  itemId: number;
+  mutationId: string;
+  remoteId: string;
+  kind: "upsert" | "delete";
+  baseVersion: number;
+  payload?: {
+    name: string;
+    aliases: string[];
+    baseUnit: BaseUnit;
+    pricePerUnit: number;
+    variantGroup: string | null;
+  };
+  createdAt: number;
+  attempts: number;
+  error?: string;
+}
+
 /** Single-row settings table. */
 export interface Settings {
   id: "singleton";
@@ -259,6 +283,10 @@ export interface Settings {
   ownerLanguage?: OwnerLanguage;
   /** Explicitly enables labelled fixture data for hackathon demonstrations. */
   ownerDemoMode?: boolean;
+  /** Demo catalogue API credential, stored only on this device. Empty disables cloud sync. */
+  catalogueShopKey?: string;
+  catalogueLastSyncedAt?: number;
+  catalogueSyncError?: string | null;
   /** Mandi nudge: the owner's state (as Agmarknet spells it). Empty = feature off. */
   mandiState?: string;
   /** Mandi nudge: optional district filter. Empty = whole-state average. */
