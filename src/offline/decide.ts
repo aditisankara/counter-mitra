@@ -26,3 +26,14 @@ export function decide(heard: Heard, itemOf: (text: string) => string | null): D
   const seen = new Set<string>();
   return { text: best.text, maybe: rivals.filter((r) => r.item && !seen.has(r.item) && seen.add(r.item)).map((r) => r.text) };
 }
+
+/**
+ * For the owner, whose words change the shop's prices: always asked first. What was
+ * heard freely wins when it makes sense, since the fitted sentence may have dropped
+ * the half it did not know.
+ */
+export function decideForOwner(heard: Heard, meaningOf: (text: string) => string | null): Decision {
+  if (meaningOf(heard.free)) return { text: heard.free, maybe: [heard.free] };
+  const best = heard.fitted.find((f) => f.gap <= POSSIBLE && meaningOf(f.text));
+  return best ? { text: best.text, maybe: [best.text] } : { text: heard.free };
+}

@@ -1,4 +1,5 @@
 import type { Item } from "../../db/types";
+import { itemsIn, shopWords } from "../notes/understand";
 import { parseVoiceItemCreation } from "../voiceCreate";
 import type { OwnerToolCall } from "./types";
 
@@ -10,13 +11,10 @@ function call(name: OwnerToolCall["name"], args: Record<string, unknown>): Owner
   return { id: id(), name, arguments: args };
 }
 
+/** The item named, by whole words. Several or none: the text itself, so the caller can ask. */
 function itemFrom(text: string, items: Item[]): string {
-  const lower = text.toLocaleLowerCase();
-  const found = items
-    .flatMap((item) => [item.name, ...item.aliases].map((term) => ({ item: item.name, term })))
-    .sort((a, b) => b.term.length - a.term.length)
-    .find(({ term }) => lower.includes(term.toLocaleLowerCase()));
-  return found?.item ?? text;
+  const found = itemsIn(text, shopWords(items));
+  return found.length === 1 ? found[0].name : text;
 }
 
 function priceParts(text: string): { quotedPrice?: number; quotedQuantity: number; quotedUnit: string } {
@@ -69,7 +67,7 @@ export function routeOwnerRequest(text: string, items: Item[]): OwnerToolCall | 
     district: valueAfter(q, /(?:district|ಜಿಲ್ಲೆ|जिला)\s*(?:to|as|ಗೆ|को)?\s*([\p{L} ]+)$/iu),
   });
   if (alias) return call("propose_alias_add", { itemQuery, alias: valueAfter(q, /(?:alias|ಅಡ್ಡಹೆಸರು|उपनाम)\s*(?:as|to|ಎಂದು|के रूप में)?\s*["“]?([^"”]+?)["”]?(?=\s+(?:to|for|ಗೆ|के लिए)\s|$)/iu) });
-  if (rename) return call("propose_item_rename", { itemQuery, newName: valueAfter(q, /(?:rename.*?\s+to|name\s+to|ಹೆಸರು.*?ಎಂದು|नाम.*?बदलकर)\s*([\p{L}][\p{L} ]*)$/iu) });
+  if (rename) return call("propose_item_rename", { itemQuery: itemFrom(q.split(/\bto\b|नाम|ಹೆಸರು/i)[0], items), newName: valueAfter(q, /(?:rename.*?\s+to|name\s+to|ಹೆಸರು.*?ಎಂದು|नाम.*?बदलकर)\s*([\p{L}][\p{L} ]*)$/iu) });
   if (remove) return call("propose_item_delete", { itemQuery });
   if (add) {
     const parsed = parseVoiceItemCreation(q);

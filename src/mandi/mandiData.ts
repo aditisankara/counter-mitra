@@ -2,6 +2,7 @@
 // counter (helper) never touches this. Everything degrades silently: no key, no
 // network, or no configured area => no cache update and no nudges.
 
+import { dismissAlert, serverNudges } from "../alerts/alerts";
 import { db, getSettings } from "../db/db";
 import type { Item, MandiBaseline, MandiPrice } from "../db/types";
 import {
@@ -131,6 +132,7 @@ export async function syncBaselines(now = Date.now()): Promise<void> {
 
 /** Re-anchor one item to the current wholesale price (used on dismiss). */
 export async function dismissNudge(itemId: number, now = Date.now()): Promise<void> {
+  dismissAlert(itemId, now);
   const item = await db.items.get(itemId);
   if (!item) return;
   const map = commodityForItem(item.name);
@@ -146,8 +148,10 @@ export async function dismissNudge(itemId: number, now = Date.now()): Promise<vo
   });
 }
 
-/** Build the current list of nudges from the cache + baselines. */
+/** Items to review: from the server's daily check when alerts are on, else worked out here. */
 export async function getNudges(): Promise<Nudge[]> {
+  const fromServer = serverNudges();
+  if (fromServer) return fromServer;
   const settings = await getSettings();
   const threshold = settings.mandiThresholdPct ?? DEFAULT_MANDI_THRESHOLD_PCT;
   const [items, prices, baselines] = await Promise.all([

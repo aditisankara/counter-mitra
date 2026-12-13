@@ -3,6 +3,7 @@ import { SEED_ITEMS } from "../db/seed";
 import {
   COMMODITY_BY_ITEM,
   commodityForItem,
+  keyForCommodity,
   normalizeCommodity,
   priceForMapping,
 } from "./commodities";
@@ -44,6 +45,18 @@ describe("priceForMapping", () => {
   it("returns null when no record matches", () => {
     expect(priceForMapping(COMMODITY_BY_ITEM["Ginger"], records)).toBeNull();
   });
+});
+
+describe("names that contain each other", () => {
+  const price = (item: string, ...names: string[]) => priceForMapping(COMMODITY_BY_ITEM[item], names.map((commodity, i) => ({ commodity, modalPrice: i + 1 })));
+  it("does not take turmeric for toor dal", () => {
+    expect(keyForCommodity("Turmeric")).toBe("turmeric");
+    expect(price("Toor dal", "Turmeric", "Arhar (Tur/Red Gram)(Whole)")).toBe(2);
+    expect(price("Toor dal", "Turmeric")).toBeNull();
+  });
+  it.each([["Potato", "Sweet Potato"], ["Red chilli powder", "Green Chilli"], ["Onion", "Onion Green"], ["Coriander powder", "Coriander(Leaves)"], ["Basmati", "Price index"]])(
+    "%s is not %s", (item, other) => expect(price(item, other)).toBeNull());
+  it("prefers rice to paddy", () => expect(price("Basmati", "Paddy(Dhan)(Common)", "Rice")).toBe(2));
 });
 
 describe("normalizeCommodity", () => {

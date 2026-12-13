@@ -60,6 +60,9 @@ export function resolveOwnerDate(value: string, now = new Date()): { start: numb
 
 function resolveItem(query: string, items: Item[]): { item: Item | null; candidates: string[] } {
   const lower = query.toLocaleLowerCase();
+  // The full name wins over names it contains: "Kala chana" also has "chana" in it.
+  const exact = items.find((item) => item.name.toLocaleLowerCase() === lower.trim());
+  if (exact) return { item: exact, candidates: [] };
   const contained = items.filter((item) => [item.name, ...item.aliases].some((term) => term.length >= 3 && lower.includes(term.toLocaleLowerCase())));
   if (contained.length === 1) return { item: contained[0], candidates: [] };
   if (contained.length > 1) return { item: null, candidates: contained.map((item) => item.name) };

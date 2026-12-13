@@ -2,10 +2,10 @@
 // first load. Runtime cache (stale-while-revalidate) for same-origin GETs; the
 // /api/* proxy is NEVER cached (speech must be live).
 
-const CACHE = "counter-mitra-v6";
+const CACHE = "counter-mitra-v7";
 // Saved by the app: spoken replies (src/speech/tts.ts) and what offline voice
 // needs (src/offline/files.ts). Not ours to clear.
-const KEEP = [CACHE, "counter-mitra-voice-v1", "counter-mitra-offline-v2"];
+const KEEP = [CACHE, "counter-mitra-voice-v1", "counter-mitra-offline-v2", "counter-mitra-alerts"];
 // Wait this long for a fresh page before opening the saved one.
 const PAGE_WAIT_MS = 1200;
 
@@ -37,7 +37,7 @@ self.addEventListener("install", (e) => {
     (async () => {
       const cache = await caches.open(CACHE);
       await saveApp(cache, await fetch("/", { cache: "no-cache" }));
-      await cache.addAll(["/manifest.webmanifest", "/icon.svg"]);
+      await cache.addAll(["/manifest.webmanifest", "/icon.svg", "/icon-192.png"]);
     })().catch(() => undefined),
   );
 });
@@ -95,6 +95,43 @@ self.addEventListener("fetch", (e) => {
         return cached;
       }
       return (await network) || new Response("offline", { status: 503 });
+    })(),
+  );
+});
+
+// A push carries nothing but "wake up": what to show is asked from our own server.
+self.addEventListener("push", (e) => {
+  e.waitUntil(
+    (async () => {
+      let notice = null;
+      try {
+        const id = await (await (await caches.open("counter-mitra-alerts")).match("/alerts-id")).text();
+        const res = await fetch("/api/alerts/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        if (res.ok) notice = (await res.json()).notice;
+      } catch { /* show the general message */ }
+      // Phones stop delivering to an app that gets a push and shows nothing.
+      await self.registration.showNotification(notice?.title ?? "A mandi rate has gone up", {
+        body: notice?.body ?? "Open Counter Mitra to review your prices.",
+        icon: "/icon-192.png",
+        tag: "price-alert",
+        renotify: true,
+      });
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    (async () => {
+      const [open] = await self.clients.matchAll({ type: "window" });
+      if (!open) return self.clients.openWindow("/#owner");
+      await open.focus();
+      return open.navigate("/#owner").catch(() => undefined);
     })(),
   );
 });

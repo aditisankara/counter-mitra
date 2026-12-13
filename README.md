@@ -18,9 +18,10 @@ The top of the counter shows which one is in use: **STT** (listening) and **TTS*
 (speaking), each **API** or **Device**. API keys stay in the backend proxy and are never sent to the browser. See
 [`.env.example`](.env.example) for the optional settings.
 
-WhatsApp delivery is not implemented yet; mandi price nudges currently appear
-only inside Owner mode. See the [Twilio WhatsApp status and test guide](docs/twilio-whatsapp-testing.md)
-for the credentials, Sandbox setup, test cases, and remaining implementation.
+**Price alerts** (Owner → Settings): every evening the server compares mandi rates with
+what they were when each price was set, and tells the owner about a real rise by phone
+notification or WhatsApp. It needs a free `DATA_GOV_API_KEY`. WhatsApp also needs Twilio:
+see the [WhatsApp setup and test guide](docs/twilio-whatsapp-testing.md).
 
 **Voice price lookup for a kirana shop counter, in the shop's own language.**
 
@@ -33,7 +34,7 @@ A helper holds one big button, says an item and quantity in the shop's language
 ("quarter kg sugar" / "paav kg cheeni"), and releases. The phone **speaks the
 price and shows it in large digits**, so mishearings get caught. Prices come
 **only** from the owner's list — never guessed. The owner updates prices (by
-voice or typing) behind a PIN; every change is confirmed. Everything stays on one
+voice or typing) behind a PIN; every change is read back. Everything stays on one
 phone — no login, no sync.
 
 > **Status:** Milestones 1–5 complete. Built for the Scaler × Wispr
@@ -56,6 +57,22 @@ The app is **language-agnostic**: the engine transcribes whatever is spoken, ite
 matching is fuzzy against the owner's own aliases (any script), and only numbers,
 fractions and units use a small editable config (`src/lang`). A cloud engine
 means audio leaves the phone; with the on-device one it never does.
+
+### What the owner can say
+
+In owner mode, hold the button and say a price, stock that came in, or both, in
+English, Hindi or Kannada. It is written down at once, with the day, and can be undone:
+
+- "Sugar is now 48 rupees a kg, and I restocked 50 kg today"
+- "चीनी का दाम 48 रुपये नोट कर लो" · "ಇವತ್ತು 50 ಕೆಜಿ ಸಕ್ಕರೆ ಬಂತು"
+- "Sugar 48, onion 60" · "Increase sugar by 2 rupees" · "Jeera 100 grams 35 rupees"
+- "When did I last restock sugar?" · "How much sugar did I restock this month?"
+
+`src/owner/notes` does this without any AI service: every number gets a job (price,
+stock, cost, "per 100 g", "2 days ago") from the words around it. It asks first when a
+price is more than double or less than half the old one, when the item is not certain,
+and always when the phone is working offline. If no stock was noted, the last price
+change is shown as the likely restock day. Stock notes are not a live count.
 
 ### Offline voice
 
@@ -202,7 +219,7 @@ public/              PWA manifest, service worker, icon
 
 - ✅ Replies arrive quickly (REST single-shot; measure real latency in the Lab per phone/network).
 - ✅ Prices come only from the list (parser never produces a price).
-- ✅ Updates need confirmation (voice read-back + tick).
+- ✅ Updates are read back and can be undone; doubtful ones need a yes first.
 - ✅ Prices persist across days and reboots (persistent IndexedDB).
 - ✅ Tap lookup works offline, and so does voice.
 - ✅ Tests and build pass on a fresh clone.

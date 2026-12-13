@@ -1,5 +1,5 @@
 import { db } from "../db/db";
-import type { BaseUnit, Item, PriceChange } from "../db/types";
+import type { BaseUnit, Item, PriceChange, Restock } from "../db/types";
 
 const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
 const HISTORY_SOURCES = new Set<PriceChange["source"]>(["seed", "owner-voice", "owner-typed", "import"]);
@@ -16,14 +16,16 @@ export interface ExportBundle {
   exportedAt: number;
   items: Item[];
   priceHistory: PriceChange[];
+  restocks: Restock[];
 }
 
 export function serializeExport(
   items: Item[],
   priceHistory: PriceChange[],
   now = Date.now(),
+  restocks: Restock[] = [],
 ): ExportBundle {
-  return { app: "counter-mitra", version: 1, exportedAt: now, items, priceHistory };
+  return { app: "counter-mitra", version: 1, exportedAt: now, items, priceHistory, restocks };
 }
 
 export function validateItem(x: unknown): Item {
@@ -70,11 +72,26 @@ export function validatePriceChange(value: unknown): PriceChange {
   return { itemId, oldPrice, newPrice, changedAt, source };
 }
 
+export function validateRestock(value: unknown): Restock {
+  const r = value as Record<string, unknown>;
+  const quantity = Number(r?.quantity), at = Number(r?.at), cost = r?.cost == null ? null : Number(r.cost);
+  if (typeof r?.itemName !== "string" || !r.itemName || !Number.isInteger(Number(r.itemId))) throw new Error("stock note has no item");
+  if (!(quantity > 0) || !Number.isFinite(quantity)) throw new Error("stock note has invalid quantity");
+  if (!(at > 0) || !Number.isFinite(at)) throw new Error("stock note has invalid date");
+  if (!BASE_UNITS.includes(r.baseUnit as BaseUnit)) throw new Error("stock note has invalid unit");
+  if (cost != null && (!Number.isFinite(cost) || cost < 0)) throw new Error("stock note has invalid cost");
+  return {
+    itemId: Number(r.itemId), itemName: r.itemName, quantity, baseUnit: r.baseUnit as BaseUnit, cost, at,
+    priceThen: Number(r.priceThen) || 0, notedAt: Number(r.notedAt) || at, said: typeof r.said === "string" ? r.said : "",
+  };
+}
+
 export function parseImport(text: string): {
   items: Item[];
   priceHistory: PriceChange[];
+  restocks: Restock[];
 } {
-  let data: { app?: unknown; items?: unknown; priceHistory?: unknown };
+  let data: { app?: unknown; items?: unknown; priceHistory?: unknown; restocks?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
@@ -87,7 +104,8 @@ export function parseImport(text: string): {
   const priceHistory = Array.isArray(data.priceHistory)
     ? data.priceHistory.map(validatePriceChange)
     : [];
-  return { items, priceHistory };
+  const restocks = Array.isArray(data.restocks) ? data.restocks.map(validateRestock) : [];
+  return { items, priceHistory, restocks };
 }
 
 export function priceChangeEntry(
@@ -202,25 +220,27 @@ export async function addMissingAsAlias(missingId: number, itemId: number): Prom
 }
 
 export async function loadExport(): Promise<ExportBundle> {
-  const [items, priceHistory] = await Promise.all([
+  const [items, priceHistory, restocks] = await Promise.all([
     db.items.toArray(),
     db.priceHistory.toArray(),
+    db.restocks.toArray(),
   ]);
-  return serializeExport(items, priceHistory);
+  return serializeExport(items, priceHistory, Date.now(), restocks);
 }
 
 export async function importBundle(
-  bundle: { items: Item[]; priceHistory: PriceChange[] },
+  bundle: { items: Item[]; priceHistory: PriceChange[]; restocks?: Restock[] },
   mode: "replace" | "merge",
 ): Promise<{ added: number; updated: number }> {
   let added = 0;
   let updated = 0;
   const now = Date.now();
-  await db.transaction("rw", db.items, db.priceHistory, async () => {
+  await db.transaction("rw", db.items, db.priceHistory, db.restocks, async () => {
     const restoredIds = new Map<number, number>();
     if (mode === "replace") {
       await db.items.clear();
       await db.priceHistory.clear();
+      await db.restocks.clear();
     }
     for (const incoming of bundle.items) {
       const existing =
@@ -265,6 +285,10 @@ export async function importBundle(
       });
       if (restored.length) await db.priceHistory.bulkAdd(restored);
     }
+    // Stock notes come along either way, but never twice.
+    const have = new Set((await db.restocks.toArray()).map((r) => `${r.itemName}|${r.at}|${r.quantity}`));
+    const notes = (bundle.restocks ?? []).filter((r) => !have.has(`${r.itemName}|${r.at}|${r.quantity}`));
+    if (notes.length) await db.restocks.bulkAdd(notes.map(({ id: _old, ...r }) => ({ ...r, itemId: restoredIds.get(r.itemId) ?? -1 })));
   });
   return { added, updated };
 }

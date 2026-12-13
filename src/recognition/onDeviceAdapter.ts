@@ -1,5 +1,5 @@
 import { PushToTalkRecorder } from "../audio/recorder";
-import { decide } from "../offline/decide";
+import { decide, decideForOwner } from "../offline/decide";
 import { earsReady, hear } from "../offline/ears";
 import type { RecognitionAdapter, RecognitionController, RecognitionResult } from "./types";
 
@@ -9,11 +9,11 @@ export type ItemOf = (text: string) => string | null;
 const QUIET = 0.01;
 
 /** Understand a recording on the phone itself: no internet, no key. */
-export async function hearOnDevice(samples: Float32Array, peak: number, itemOf: ItemOf): Promise<RecognitionResult> {
+export async function hearOnDevice(samples: Float32Array, peak: number, itemOf: ItemOf, who: "helper" | "owner" = "helper"): Promise<RecognitionResult> {
   const started = performance.now();
   // Nothing was said. A model asked to listen to silence makes something up.
-  const heard = peak < QUIET || samples.length < 3200 ? null : await hear(samples);
-  const choice = heard ? decide(heard, itemOf) : { text: "" };
+  const heard = peak < QUIET || samples.length < 3200 ? null : await hear(samples, who);
+  const choice = !heard ? { text: "" } : who === "owner" ? decideForOwner(heard, itemOf) : decide(heard, itemOf);
   return {
     transcript: choice.text,
     alternatives: choice.text ? [choice.text] : [],
@@ -32,7 +32,7 @@ export class OnDeviceAdapter implements RecognitionAdapter {
   readonly label = "On this phone (no internet needed)";
   readonly mode = "audio" as const;
 
-  constructor(private readonly itemOf: ItemOf = () => null) {}
+  constructor(private readonly itemOf: ItemOf = () => null, private readonly who: "helper" | "owner" = "helper") {}
 
   async isAvailable(): Promise<boolean> {
     return earsReady();
@@ -44,7 +44,7 @@ export class OnDeviceAdapter implements RecognitionAdapter {
       start: () => recorder.start(),
       stop: async () => {
         const rec = await recorder.stop();
-        return hearOnDevice(rec.samples, rec.peak, this.itemOf);
+        return hearOnDevice(rec.samples, rec.peak, this.itemOf, this.who);
       },
       cancel: () => void recorder.stop().catch(() => undefined),
     };

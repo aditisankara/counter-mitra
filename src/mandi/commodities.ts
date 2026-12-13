@@ -5,8 +5,9 @@
 // Why match tokens instead of exact commodity names? Agmarknet's `commodity`
 // field spells things inconsistently (e.g. "Arhar (Tur/Red Gram)(Whole)",
 // "Bhindi(Ladies Finger)"), and the spelling drifts. So each item carries a
-// canonical `key` plus lowercase substring tokens; we match a feed row to an item
-// when the row's commodity contains any of that item's tokens.
+// canonical `key` plus lowercase whole-word tokens, best first; we match a feed row
+// to an item when the row's commodity contains one of them. Whole words, because
+// "tur" (toor dal) is also the start of "turmeric".
 //
 // Items NOT listed here (branded/packaged goods, or the owner's custom items that
 // don't match by name) simply never nudge. That's intended.
@@ -17,8 +18,10 @@ export const DEFAULT_MANDI_THRESHOLD_PCT = 7;
 export interface CommodityMap {
   /** Canonical key we cache the wholesale price under. */
   key: string;
-  /** Lowercase substrings; a feed commodity matches if it contains any of these. */
+  /** Lowercase words; a feed commodity matches if it contains any of these. Best first. */
   match: string[];
+  /** Words that make it a different thing: "sweet potato" is not potato. */
+  not?: string[];
 }
 
 /**
@@ -52,17 +55,17 @@ export const COMMODITY_BY_ITEM: Record<string, CommodityMap> = {
   "Masoor dal": { key: "masoor", match: ["masur", "masoor", "lentil"] },
 
   // Perishables — these move the most, so the nudge matters most here.
-  Onion: { key: "onion", match: ["onion"] },
-  Potato: { key: "potato", match: ["potato"] },
+  Onion: { key: "onion", match: ["onion"], not: ["green"] },
+  Potato: { key: "potato", match: ["potato"], not: ["sweet"] },
   Tomato: { key: "tomato", match: ["tomato"] },
   Garlic: { key: "garlic", match: ["garlic"] },
-  Ginger: { key: "ginger", match: ["ginger"] },
+  Ginger: { key: "ginger", match: ["ginger"], not: ["dry", "mango"] },
 
   // Common spices that do trade in mandis.
-  "Turmeric powder": { key: "turmeric", match: ["turmeric"] },
-  "Red chilli powder": { key: "chilli", match: ["chilli", "chillies", "chilly"] },
+  "Turmeric powder": { key: "turmeric", match: ["turmeric"], not: ["raw"] },
+  "Red chilli powder": { key: "chilli", match: ["chilli", "chillies", "chilly"], not: ["green", "capsicum"] },
   Jeera: { key: "cumin", match: ["cummin", "cumin", "jeera"] },
-  "Coriander powder": { key: "coriander", match: ["coriander", "dhaniya"] },
+  "Coriander powder": { key: "coriander", match: ["coriander", "dhaniya", "corriander"], not: ["leaves"] },
 };
 
 /** Names used by the first built-in list, still on phones that have not reset it. */
@@ -74,6 +77,14 @@ const OLD_NAMES: Record<string, string> = {
 /** Normalise a commodity string for substring matching. */
 export function normalizeCommodity(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+const wordIn = (word: string, text: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
+
+/** Is this feed commodity the one this mapping tracks? Same rule as server/alerts/core.mjs. */
+export function matchesCommodity(map: CommodityMap, commodity: string): boolean {
+  const c = normalizeCommodity(commodity);
+  return map.match.some((w) => wordIn(w, c)) && !(map.not ?? []).some((w) => wordIn(w, c));
 }
 
 /**
@@ -97,7 +108,7 @@ export const COMMODITY_MAPS: CommodityMap[] = (() => {
 export function keyForCommodity(commodity: string): string | null {
   const c = normalizeCommodity(commodity);
   for (const m of COMMODITY_MAPS) {
-    if (m.match.some((tok) => c.includes(tok))) return m.key;
+    if (matchesCommodity(m, c)) return m.key;
   }
   return null;
 }
@@ -109,17 +120,17 @@ export function commodityForItem(itemName: string): CommodityMap | null {
 
 /**
  * Given the feed's per-commodity rows, pick the wholesale price for one mapping.
- * Returns the first row whose (normalised) commodity contains a match token.
+ * The best token that has a row wins, so
+ * rice is preferred over paddy.
  */
 export function priceForMapping(
   map: CommodityMap,
   records: { commodity: string; modalPrice: number }[],
 ): number | null {
-  for (const r of records) {
-    const c = normalizeCommodity(r.commodity);
-    if (map.match.some((tok) => c.includes(tok))) {
-      return r.modalPrice;
-    }
+  const rows = records.filter((r) => matchesCommodity(map, r.commodity));
+  for (const word of map.match) {
+    const r = rows.find((x) => wordIn(word, normalizeCommodity(x.commodity)));
+    if (r) return r.modalPrice;
   }
   return null;
 }

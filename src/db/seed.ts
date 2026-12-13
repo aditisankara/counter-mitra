@@ -46,7 +46,7 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Sabudana", aliases: ["साबूदाना", "सागूदाना", "sabudana", "sagudana", "ಸಬ್ಬಕ್ಕಿ", "ಸಾಬುದಾನ", "sabbakki", "sago", "tapioca pearls"], baseUnit: "kg", pricePerUnit: 122, variantGroup: null },
 
   // Dals
-  { name: "Toor dal", aliases: ["तूर दाल", "अरहर दाल", "तुअर दाल", "toor dal", "arhar dal", "tuvar dal", "ತೊಗರಿ ಬೇಳೆ", "togari bele", "tur dal", "pigeon pea", "arhar", "toor", "tur", "दाल", "dal", "ಬೇಳೆ", "bele"], baseUnit: "kg", pricePerUnit: 149, variantGroup: "dal" },
+  { name: "Toor dal", aliases: ["तूर दाल", "अरहर दाल", "तुअर दाल", "toor dal", "arhar dal", "tuvar dal", "ತೊಗರಿ ಬೇಳೆ", "togari bele", "tur dal", "pigeon pea", "arhar", "toor", "tur", "दाल", "dal", "ಬೇಳೆ", "bele", "thoor dal", "thur dal", "tuar dal"], baseUnit: "kg", pricePerUnit: 149, variantGroup: "dal" },
   { name: "Moong dal", aliases: ["मूंग दाल", "धुली मूंग", "पीली मूंग", "moong dal", "dhuli moong", "pili moong", "ಹೆಸರು ಬೇಳೆ", "hesaru bele", "mung dal", "दाल", "dal", "ಬೇಳೆ", "bele", "मूंग", "moong"], baseUnit: "kg", pricePerUnit: 113, variantGroup: "dal" },
   { name: "Chana dal", aliases: ["चना दाल", "चने की दाल", "chana dal", "chane ki dal", "ಕಡಲೆ ಬೇಳೆ", "kadale bele", "दाल", "dal", "ಬೇಳೆ", "bele", "चना", "chana", "ಕಡಲೆ", "kadale"], baseUnit: "kg", pricePerUnit: 74, variantGroup: "dal" },
   { name: "Urad whole", aliases: ["साबुत उड़द", "उड़द गोटा", "sabut urad", "urad gota", "ಉದ್ದಿನ ಕಾಳು", "ಉದ್ದಿನ ಗುಂಡು", "uddina kalu", "uddina gundu", "black gram whole", "उड़द", "urad"], baseUnit: "kg", pricePerUnit: 126, variantGroup: "dal" },
@@ -84,7 +84,7 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Cardamom", aliases: ["इलायची", "छोटी इलायची", "हरी इलायची", "elaichi", "chhoti elaichi", "hari elaichi", "ಏಲಕ್ಕಿ", "elakki", "yelakki", "elachi", "ilaychi"], baseUnit: "kg", pricePerUnit: 4335, variantGroup: null },
   { name: "Clove", aliases: ["लौंग", "लवंग", "laung", "lavang", "ಲವಂಗ", "lavanga", "cloves"], baseUnit: "kg", pricePerUnit: 1500, variantGroup: null },
   { name: "Cinnamon", aliases: ["दालचीनी", "तज", "dalchini", "taj", "ಚಕ್ಕೆ", "ದಾಲ್ಚಿನ್ನಿ", "chakke", "dalchinni", "cassia"], baseUnit: "kg", pricePerUnit: 540, variantGroup: null },
-  { name: "Saunf", aliases: ["सौंफ", "मोटी सौंफ", "saunf", "moti saunf", "ಸೋಂಪು", "ಬಡೇಸೋಪು", "sompu", "bade sopu", "fennel", "fennel seeds", "sounf"], baseUnit: "kg", pricePerUnit: 490, variantGroup: null },
+  { name: "Saunf", aliases: ["सौंफ", "मोटी सौंफ", "saunf", "moti saunf", "ಸೋಂಪು", "ಬಡೇಸೋಪು", "sompu", "bade sopu", "fennel", "fennel seeds", "sounf", "sonf"], baseUnit: "kg", pricePerUnit: 490, variantGroup: null },
   { name: "Ajwain", aliases: ["अजवाइन", "ajwain", "ಓಂ ಕಾಳು", "ಅಜವಾನ", "om kalu", "oma kalu", "ajwana", "carom", "carom seeds", "om kaalu"], baseUnit: "kg", pricePerUnit: 436, variantGroup: null },
   { name: "Coriander seeds", aliases: ["साबुत धनिया", "खड़ा धनिया", "धनिया बीज", "sabut dhaniya", "khada dhaniya", "dhaniya beej", "ಕೊತ್ತಂಬರಿ ಬೀಜ", "ಧನಿಯಾ", "kottambari beeja", "dhaniya", "dhania seeds", "coriander", "धनिया", "dhania", "ಕೊತ್ತಂಬರಿ", "kottambari"], baseUnit: "kg", pricePerUnit: 310, variantGroup: null },
   { name: "Bay leaf", aliases: ["तेज पत्ता", "तमालपत्र", "tej patta", "tamalpatra", "ಪಲಾವ್ ಎಲೆ", "palav ele", "pulao ele"], baseUnit: "kg", pricePerUnit: 440, variantGroup: null },
@@ -172,5 +172,9 @@ export async function reseedItems(now = Date.now()): Promise<number> {
     await db.items.clear();
     await db.priceHistory.clear();
   });
-  return seedIfEmpty(now);
+  const seeded = await seedIfEmpty(now);
+  // Stock notes are the owner's own records: keep them, under the new item ids.
+  const ids = new Map((await db.items.toArray()).map((i) => [i.name, i.id as number]));
+  await db.restocks.toCollection().modify((r) => { r.itemId = ids.get(r.itemName) ?? -1; });
+  return seeded;
 }

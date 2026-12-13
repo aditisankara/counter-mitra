@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
-import type { Item, OwnerLanguage } from "../../db/types";
+import type { BaseUnit, Item, OwnerLanguage } from "../../db/types";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
-import { makeAdapter, type RecognitionAdapter, type RecognitionController } from "../../recognition";
+import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
+import { earsReady, earsSaved, prepareOffline } from "../../offline/ears";
+import { fetchEngines, looksOffline, rememberedEngines } from "../../speech/engines";
+import { toBaseQuantity } from "../../parser";
 import { Narrator } from "../../speech/narrator";
 import { Speaker } from "../../speech/speak";
 import { dismissNudge, maybeRefreshMandi } from "../../mandi/mandiData";
+import { stockQuestion } from "../notes/ask";
+import NoteCard from "../notes/NoteCard";
+import { confirmText, languageOf, lastText, LINES, missingText, priceLine, savedText, totalText } from "../notes/replies";
+import { byMonth, lastRestock, saveNotes, stockFacts, undoNotes, type Saved } from "../notes/store";
+import { itemsIn, shopWords, understand, type Missing, type Note, type ShopWords } from "../notes/understand";
+import { localizedName } from "../../counter/resolve";
 import { addAlias, addItem, deleteItem, editItem, updatePrice } from "../ownerData";
 import { composeOwnerAnswer, planOwnerRequest } from "./api";
 import { fallbackAnswer, isGroundedAnswer, proposalText } from "./responses";
@@ -18,14 +27,14 @@ type Phase = "loading" | "idle" | "listening" | "thinking" | "answer" | "confirm
 const locales: Record<OwnerLanguage, string[]> = { en: ["en-IN"], hi: ["hi-IN"], kn: ["kn-IN"] };
 const labels: Record<OwnerLanguage, string> = { en: "English", hi: "हिंदी", kn: "ಕನ್ನಡ" };
 const clarification: Record<OwnerLanguage, string> = {
-  en: "Name the item and action. For example: Set potato to ₹30 per kg.",
-  hi: "वस्तु और काम बताइए। जैसे: आलू का भाव 30 रुपये किलो कर दो।",
-  kn: "ವಸ್ತು ಮತ್ತು ಕೆಲಸವನ್ನು ಹೇಳಿ. ಉದಾಹರಣೆ: ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ.",
+  en: "I did not follow. Say the item and the price, like: sugar is now 48 rupees. Or stock that came in: I restocked 50 kg of sugar.",
+  hi: "समझ नहीं आया। सामान और दाम बोलिए, जैसे: चीनी अब 48 रुपये। या नया स्टॉक: आज 50 किलो चीनी आई।",
+  kn: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ಸಾಮಾನು ಮತ್ತು ಬೆಲೆ ಹೇಳಿ, ಹೀಗೆ: ಸಕ್ಕರೆ ಈಗ 48 ರೂಪಾಯಿ. ಅಥವಾ ಹೊಸ ಸ್ಟಾಕ್: ಇವತ್ತು 50 ಕೆಜಿ ಸಕ್ಕರೆ ಬಂತು.",
 };
 const COPY: Record<OwnerLanguage, { title: string; capabilities: string; placeholder: string; mic: string }> = {
-  en: { title: "Ask, add, or change", capabilities: "Prices · catalogue · alerts · mandi", placeholder: "Set potato to ₹30 per kg", mic: "Hold to ask or make a change" },
-  hi: { title: "पूछें, जोड़ें या बदलें", capabilities: "भाव · सामान · अलर्ट · मंडी", placeholder: "आलू का भाव 30 रुपये किलो कर दो", mic: "पूछने या बदलाव के लिए दबाकर रखें" },
-  kn: { title: "ಕೇಳಿ, ಸೇರಿಸಿ ಅಥವಾ ಬದಲಿಸಿ", capabilities: "ಬೆಲೆ · ವಸ್ತುಗಳು · ಎಚ್ಚರಿಕೆ · ಮಂಡಿ", placeholder: "ಆಲೂಗಡ್ಡೆ ಬೆಲೆ ಕೆಜಿಗೆ 30 ರೂಪಾಯಿ ಮಾಡಿ", mic: "ಕೇಳಲು ಅಥವಾ ಬದಲಿಸಲು ಒತ್ತಿಹಿಡಿಯಿರಿ" },
+  en: { title: "Say a new price, or new stock", capabilities: "“Sugar is now 48 rupees, and I restocked 50 kg today”", placeholder: "Sugar 48 rupees, restocked 50 kg", mic: "Hold and say a price, new stock or a question" },
+  hi: { title: "नया दाम या नया स्टॉक बोलिए", capabilities: "“चीनी अब 48 रुपये किलो है और आज 50 किलो आई”", placeholder: "चीनी 48 रुपये, 50 किलो आई", mic: "दबाकर दाम, स्टॉक या सवाल बोलिए" },
+  kn: { title: "ಹೊಸ ಬೆಲೆ ಅಥವಾ ಹೊಸ ಸ್ಟಾಕ್ ಹೇಳಿ", capabilities: "“ಸಕ್ಕರೆ ಈಗ 48 ರೂಪಾಯಿ, ಇವತ್ತು 50 ಕೆಜಿ ಬಂತು”", placeholder: "ಸಕ್ಕರೆ 48 ರೂಪಾಯಿ, 50 ಕೆಜಿ ಬಂತು", mic: "ಒತ್ತಿ ಹಿಡಿದು ಬೆಲೆ, ಸ್ಟಾಕ್ ಅಥವಾ ಪ್ರಶ್ನೆ ಹೇಳಿ" },
 };
 const SOURCE: Record<string, string> = { local: "From your shop prices", live: "Live mandi rates", cached: "Saved mandi rates", demo: "Demo data" };
 
@@ -33,8 +42,10 @@ const SOURCE: Record<string, string> = { local: "From your shop prices", live: "
 const readable = (text: string) => text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
 
-function isConfirm(text: string): boolean { return /\b(?:yes|confirm|save|haan|han|haudu)\b|हाँ|हां|कर दो|ಹೌದು|ಉಳಿಸಿ|ಮಾಡಿ/i.test(text); }
-function isCancel(text: string): boolean { return /\b(?:no|cancel|stop|nahi|beda)\b|नहीं|ಬೇಡ/i.test(text); }
+// Only a short reply counts: "onion 60 ಮಾಡಿ" is a new note, not a yes.
+const short = (text: string) => text.trim().split(/\s+/).length <= 4 && !/\d/.test(text);
+export function isConfirm(text: string): boolean { return short(text) && !isCancel(text) && /\b(?:yes|yeah|yep|ok|okay|correct|right|confirm|save|haan|han|haa|sahi|theek|haudu|houdu|sari|madi)\b|हाँ|हां|जी|ठीक|सही|कर दो|सेव|ओके|ಹೌದು|ಹೂಂ|ಸರಿ|ಉಳಿಸಿ|ಸೇವ್|ಮಾಡಿ|ಮಾಡು|ಓಕೆ/i.test(text); }
+export function isCancel(text: string): boolean { return short(text) && /\b(?:no|nope|cancel|stop|wrong|undo|nahi|nahin|mat|galat|beda|illa)\b|नहीं|मत|गलत|ग़लत|रहने दो|ಬೇಡ|ಇಲ್ಲ|ತಪ್ಪು/i.test(text); }
 function mutationTool(pending: PendingOwnerMutation): OwnerToolCall["name"] {
   return pending.kind === "price-update" ? "propose_price_update"
     : pending.kind === "item-add" ? "propose_item_add"
@@ -68,28 +79,47 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const [source, setSource] = useState<string | null>(null);
   const [sourceDate, setSourceDate] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingOwnerMutation | null>(null);
+  /** Understood, but a person should say yes first. */
+  const [draft, setDraft] = useState<{ notes: Note[]; said: string; lang: OwnerLanguage } | null>(null);
+  /** Just written down, and can be taken back. */
+  const [saved, setSaved] = useState<{ rows: Saved[]; lang: OwnerLanguage } | null>(null);
+  /** What was asked for last: "which one?", "what price?". */
+  const [missing, setMissing] = useState<{ what: Missing; said: string; lang: OwnerLanguage } | null>(null);
+  const wordsRef = useRef<ShopWords | null>(null);
   const [typing, setTyping] = useState(false);
   const [offscreen, setOffscreen] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
   const itemsRef = useRef<Item[]>([]);
   const turnsRef = useRef<OwnerAssistantTurn[]>([]);
   const adapterRef = useRef<RecognitionAdapter | null>(null);
+  const onDeviceRef = useRef<RecognitionAdapter | null>(null);
   const controllerRef = useRef<RecognitionController | null>(null);
   const narratorRef = useRef<Narrator | null>(null);
   const startedRef = useRef(0);
   const consumedRef = useRef(new Set<string>());
 
-  const speak = useCallback((text: string) => { void narratorRef.current?.speak(text, locales[language]); }, [language]);
+  const speak = useCallback((text: string, lang: OwnerLanguage = language) => { void narratorRef.current?.speak(text, locales[lang]); }, [language]);
+  const setItems = (items: Item[]) => { itemsRef.current = items; wordsRef.current = shopWords(items); };
 
   useEffect(() => {
     void (async () => {
       const [settings, items] = await Promise.all([getSettings(), db.items.toArray()]);
-      const lang = settings.ownerLanguage ?? "en";
-      setLanguage(lang); setDemoMode(settings.ownerDemoMode ?? false); itemsRef.current = items;
-      const primary = makeAdapter(settings.recognitionAdapter);
-      adapterRef.current = await primary.isAvailable() ? primary : makeAdapter("web-speech");
+      const lang = settings.ownerLanguage ?? settings.tourLanguage ?? "en";
+      setLanguage(lang); setDemoMode(settings.ownerDemoMode ?? false); setItems(items);
+      // Two readings of a recording are the same if they would write down the same.
+      const meaning = (text: string) => {
+        const u = wordsRef.current && understand(text, wordsRef.current);
+        return u && u.notes.length && !u.missing ? JSON.stringify(u.notes.map((n) => [n.item.id, n.price, n.stock, n.daysAgo])) : null;
+      };
+      onDeviceRef.current = new OnDeviceAdapter(meaning, "owner");
+      const primary = settings.recognitionAdapter === "sarvam"
+        ? new SarvamAdapter("", "transcribe", (samples, peak) => (earsReady() || earsSaved() ? hearOnDevice(samples, peak, meaning, "owner") : null))
+        : makeAdapter(settings.recognitionAdapter);
+      const usable = primary.id === "sarvam" && rememberedEngines()?.sarvam?.hasKey ? true : await primary.isAvailable();
+      adapterRef.current = usable ? primary : makeAdapter("web-speech");
+      void prepareOffline(lang, items).catch(() => undefined);
       const narrator = new Narrator(new Speaker({ locales: locales[lang] }));
-      narratorRef.current = narrator; await narrator.init(); setPhase("idle");
+      narratorRef.current = narrator; void narrator.init(); setPhase("idle");
     })();
     return () => { controllerRef.current?.cancel(); narratorRef.current?.cancel(); };
   }, []);
@@ -99,8 +129,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
     if (version === 0) return;
     void (async () => {
       const [settings, items] = await Promise.all([getSettings(), db.items.toArray()]);
-      itemsRef.current = items;
-      setLanguage(settings.ownerLanguage ?? "en");
+      setItems(items);
+      setLanguage(settings.ownerLanguage ?? settings.tourLanguage ?? "en");
       setDemoMode(settings.ownerDemoMode ?? false);
     })();
   }, [version]);
@@ -117,29 +147,122 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
     await db.ownerAssistantEvents.add({ at: Date.now(), transcript, language, tool, status, source: resultSource as "local" | "live" | "cached" | "demo" | "none", sourceDate: date, latencyMs: Math.max(0, Date.now() - startedRef.current), answer: resultAnswer, confirmed: status === "confirmed" });
   }, [language]);
 
-  const ask = useCallback(async (raw: string) => {
+  const show = useCallback((text: string, lang: OwnerLanguage, next: Phase = "answer") => { setAnswer(text); setPhase(next); speak(text, lang); }, [speak]);
+
+  const write = useCallback(async (notes: Note[], said: string, lang: OwnerLanguage) => {
+    const rows = await saveNotes(notes, said);
+    setItems(await db.items.toArray());
+    setDraft(null); setSaved({ rows, lang });
+    const text = savedText(rows, lang);
+    show(text, lang); onChange();
+    await audit(said, "note", "confirmed", text, "local", new Date().toISOString().slice(0, 10));
+  }, [audit, onChange, show]);
+
+  /** Prices and stock: written down at once when clear, checked or asked about when not. */
+  const note = useCallback(async (said: string, lang: OwnerLanguage, unsure: boolean): Promise<boolean> => {
+    const words = wordsRef.current ?? shopWords(itemsRef.current);
+    const u = understand(said, words, missing?.what ?? null);
+    if (!u) return false;
+    const before = missing?.said ? `${missing.said} / ${said}` : said;
+    setMissing(null);
+    const gap = u.missing;
+    if (gap?.unknown && gap.price && !u.notes.length) {
+      // Not on the list: offer to add it. Always asked, since the name may be misheard.
+      const unit = gap.price.unit ?? "kg";
+      const baseUnit: BaseUnit = unit === "g" ? "kg" : unit === "ml" ? "litre" : unit === "dozen" ? "piece" : unit;
+      const size = toBaseQuantity(gap.price.per, unit, baseUnit) ?? 1;
+      const name = gap.unknown.replace(/^./u, (c) => c.toUpperCase());
+      const proposal: PendingOwnerMutation = {
+        token: crypto.randomUUID(), expiresAt: Date.now() + 60_000, kind: "item-add", name, aliases: [], baseUnit,
+        pricePerUnit: Math.round((gap.price.value / size) * 100) / 100, quotedPrice: gap.price.value, quotedQuantity: gap.price.per, quotedUnit: unit,
+      };
+      const text = `${missingText(gap, lang)} ${proposalText(proposal, lang)}`;
+      setPending(proposal); show(text, lang, "confirm");
+      await audit(said, "propose_item_add", "proposed", text, "local");
+      return true;
+    }
+    if (u.notes.length && !u.missing && !unsure && u.notes.every((n) => !n.check)) { await write(u.notes, before, lang); return true; }
+    if (u.notes.length && u.missing) {
+      // Write down what is clear, then ask about the rest.
+      const clear = u.notes.filter((n) => !n.check);
+      if (clear.length && !unsure) await write(clear, before, lang);
+    } else if (u.notes.length) {
+      setDraft({ notes: u.notes, said: before, lang });
+      const text = confirmText(u.notes, lang);
+      show(text, lang, "confirm");
+      await audit(said, "note", "proposed", text, "local");
+      return true;
+    }
+    if (u.missing) {
+      setMissing({ what: u.missing, said: before, lang });
+      const text = missingText(u.missing, lang);
+      show(text, lang);
+      await audit(said, "note", "clarification", text);
+    }
+    return true;
+  }, [audit, missing, show, write]);
+
+  /** Questions answered from the owner's own notes and list. */
+  const answerStock = useCallback(async (said: string, lang: OwnerLanguage): Promise<string | null> => {
+    const words = wordsRef.current ?? shopWords(itemsRef.current);
+    const q = stockQuestion(said, words);
+    if (!q) return null;
+    const { restocks, changes } = await stockFacts(), now = Date.now();
+    if (q.kind === "last") {
+      const items = q.items.length ? q.items.slice(0, 4) : itemsRef.current
+        .map((i) => ({ i, at: lastRestock(i.id as number, restocks, changes)?.at ?? 0 })).filter((x) => x.at).sort((a, b) => b.at - a.at).slice(0, 3).map((x) => x.i);
+      return items.length ? items.map((i) => lastText(i, lastRestock(i.id as number, restocks, changes), now, lang)).join(" ") : LINES[lang].noStock;
+    }
+    const totals = byMonth(restocks, now);
+    const items = q.items.length ? q.items.slice(0, 4) : totals.slice(0, 5).flatMap((t) => itemsRef.current.filter((i) => i.name === t.name));
+    return items.length ? items.map((i) => totalText(i, totals.find((t) => t.name === i.name), q.month, lang)).join(" ") : LINES[lang].noStock;
+  }, []);
+
+  const ask = useCallback(async (raw: string, unsure = false) => {
     const transcript = raw.trim(); if (!transcript) return;
-    startedRef.current = Date.now(); setHeard(transcript); setInput(""); setPending(null); setSource(null); setSourceDate(null); setPhase("thinking");
+    startedRef.current = Date.now(); setHeard(transcript); setInput(""); setPending(null); setDraft(null); setSaved(null); setSource(null); setSourceDate(null); setPhase("thinking");
+    const lang = languageOf(transcript, language);
+    try {
+      const stock = await answerStock(transcript, lang);
+      if (stock) { setMissing(null); show(stock, lang); setSource("local"); await audit(transcript, "stock", "answered", stock, "local"); return; }
+      if (await note(transcript, lang, unsure)) return;
+    } catch (error) {
+      const text = `I couldn't save that. ${error instanceof Error ? error.message : String(error)}`;
+      setAnswer(text); setPhase("error"); await audit(transcript, "note", "error", text); return;
+    }
+    setMissing(null);
     let call: OwnerToolCall | null = routeOwnerRequest(transcript, itemsRef.current);
+    // An item is named and nothing else was understood: its price is the likeliest question.
+    if (!call && itemsIn(transcript, wordsRef.current ?? shopWords(itemsRef.current)).length) {
+      call = { id: "price", name: "get_shop_price_at_date", arguments: { date: "today" } };
+    }
     try {
       if (!call) {
         let plan;
         try { plan = await planOwnerRequest(transcript, language, turnsRef.current, itemsRef.current); }
-        catch { const text = clarification[language]; setAnswer(text); setPhase("answer"); speak(text); await audit(transcript, null, "clarification", text); return; }
+        catch { const text = clarification[lang]; setAnswer(text); setPhase("answer"); speak(text, lang); await audit(transcript, null, "clarification", text); return; }
         if (plan.kind !== "tool" || !plan.toolCall) {
           const text = plan.text ?? "Please name the item and what you want to know.";
           setAnswer(text); setPhase("answer"); speak(text); await audit(transcript, null, "clarification", text); return;
         }
         call = plan.toolCall;
       }
+      // "Rice" is several items: give every price instead of asking which.
+      if (call.name === "get_shop_price_at_date" && call.arguments.date === "today") {
+        const named = itemsIn(transcript, wordsRef.current ?? shopWords(itemsRef.current));
+        if (named.length) {
+          const text = named.slice(0, 8).map((i) => priceLine(i, i.pricePerUnit, lang)).join(lang === "hi" ? "। " : ". ") + (lang === "hi" ? "।" : ".");
+          show(text, lang); setSource("local"); await audit(transcript, call.name, "answered", text, "local"); return;
+        }
+      }
       const executed = await executeOwnerTool(call);
       setSource(executed.result.source); setSourceDate(executed.result.sourceDate);
       if (executed.pending) {
-        const text = proposalText(executed.pending, language);
-        setPending(executed.pending); setAnswer(text); setPhase("confirm"); speak(text);
+        const text = proposalText(executed.pending, lang);
+        setPending(executed.pending); setAnswer(text); setPhase("confirm"); speak(text, lang);
         await audit(transcript, call.name, "proposed", text, executed.result.source, executed.result.sourceDate); return;
       }
-      let text = fallbackAnswer(call, executed.result, language);
+      let text = fallbackAnswer(call, executed.result, lang);
       if (executed.result.ok) {
         try {
           const composed = await composeOwnerAnswer(transcript, language, turnsRef.current, call, executed.result);
@@ -147,15 +270,25 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
         } catch { /* deterministic answer remains available */ }
       }
       turnsRef.current = [...turnsRef.current, { question: transcript, answer: text, tool: call.name }].slice(-3);
-      setAnswer(text); setPhase(executed.result.ok ? "answer" : "error"); speak(text);
+      setAnswer(text); setPhase(executed.result.ok ? "answer" : "error"); speak(text, lang);
       await audit(transcript, call.name, executed.result.ok ? "answered" : "error", text, executed.result.source, executed.result.sourceDate);
     } catch (error) {
       const text = `I couldn't complete that request. ${error instanceof Error ? error.message : String(error)}`;
       setAnswer(text); setPhase("error"); await audit(transcript, call?.name ?? null, "error", text);
     }
-  }, [audit, language, speak]);
+  }, [answerStock, audit, language, note, show, speak]);
+
+  const undo = useCallback(async () => {
+    if (!saved) return;
+    await undoNotes(saved.rows);
+    setItems(await db.items.toArray());
+    setSaved(null);
+    show(LINES[saved.lang].undone, saved.lang); onChange();
+    await audit(heard, "note", "cancelled", LINES[saved.lang].undone, "local");
+  }, [audit, heard, onChange, saved, show]);
 
   const confirm = useCallback(async () => {
+    if (draft) { await write(draft.notes, draft.said, draft.lang); return; }
     if (!pending || consumedRef.current.has(pending.token)) return;
     if (Date.now() > pending.expiresAt) { setPending(null); setAnswer("That proposal expired. Please ask again."); setPhase("error"); return; }
     consumedRef.current.add(pending.token);
@@ -167,34 +300,42 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
     else if (pending.kind === "mandi-setup") { await db.settings.update("singleton", { mandiState: pending.state, mandiDistrict: pending.district }); await maybeRefreshMandi({ force: true }); }
     else await dismissNudge(pending.itemId);
     const text = doneText(pending, language);
-    itemsRef.current = await db.items.toArray(); setPending(null); setAnswer(text); setPhase("answer"); speak(text); onChange();
+    setItems(await db.items.toArray()); setPending(null); setAnswer(text); setPhase("answer"); speak(text); onChange();
     await audit(heard, mutationTool(pending), "confirmed", text, "local", new Date().toISOString().slice(0, 10));
-  }, [audit, heard, language, onChange, pending, speak]);
+  }, [audit, draft, heard, language, onChange, pending, speak, write]);
 
   const cancel = useCallback(async () => {
+    if (draft) { setDraft(null); show(LINES[draft.lang].cancelled, draft.lang); await audit(draft.said, "note", "cancelled", LINES[draft.lang].cancelled, "local"); return; }
     if (!pending) return; const old = pending; consumedRef.current.add(old.token); setPending(null); setAnswer("No change was made."); setPhase("answer");
     await audit(heard, mutationTool(old), "cancelled", "No change was made.", "local");
-  }, [audit, heard, pending]);
+  }, [audit, draft, heard, pending, show]);
+  const waiting = Boolean(pending || draft);
 
   const startVoice = useCallback(async () => {
     if (!adapterRef.current || phase === "thinking") return;
-    const controller = adapterRef.current.create(); controllerRef.current = controller;
+    narratorRef.current?.cancel();
+    // As on the counter: the API when there is one, else the phone itself.
+    if (looksOffline()) void fetchEngines(); // is it back? For the next question.
+    const adapter = chooseEngine(adapterRef.current, onDeviceRef.current!);
+    const controller = adapter.create(); controllerRef.current = controller;
     try {
-      await controller.start({ languages: locales[language] });
+      // Any of the three languages, whatever the assistant is set to: forcing the
+      // setting turned Kannada speech into English words.
+      await controller.start(adapter.mode === "audio" ? { expect: language } : { languages: locales[language] });
       // Released before the mic opened (a quick tap): don't get stuck listening.
-      if (controllerRef.current !== controller) { controller.cancel(); setAnswer("Nothing was heard. Hold and try again."); setPhase(pending ? "confirm" : "error"); return; }
+      if (controllerRef.current !== controller) { controller.cancel(); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); return; }
       setPhase("listening");
     }
-    catch (error) { setAnswer(String(error)); setPhase("error"); }
-  }, [language, pending, phase]);
+    catch (error) { controllerRef.current = null; setAnswer(/NotAllowed|Permission/i.test(String(error)) ? "Microphone is blocked. Allow it in your settings." : LINES[language].failed); setPhase("error"); }
+  }, [language, phase, waiting]);
   const stopVoice = useCallback(async () => {
     const controller = controllerRef.current; if (!controller) return; controllerRef.current = null; setPhase("thinking");
-    try { const result = await controller.stop(); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer("Nothing was heard. Hold and try again."); setPhase(pending ? "confirm" : "error"); } else if (pending && isConfirm(text)) await confirm(); else if (pending && isCancel(text)) await cancel(); else await ask(text); }
-    catch (error) { setAnswer(`Speech recognition failed: ${String(error)}`); setPhase("error"); }
-  }, [ask, cancel, confirm, pending]);
+    try { const result = await controller.stop(); const text = result.transcript.trim(); if (!text) { setHeard(""); setAnswer(LINES[language].nothing); setPhase(waiting ? "confirm" : "error"); } else if (waiting && isConfirm(text)) await confirm(); else if (waiting && isCancel(text)) await cancel(); else if (saved && isCancel(text)) await undo(); else await ask(text, Boolean((result as RecognitionResult).maybe)); }
+    catch (error) { console.warn(error); setAnswer(LINES[language].failed); setPhase("error"); }
+  }, [ask, cancel, confirm, language, saved, undo, waiting]);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };
-  const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPhase("idle"); };
+  const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setSaved(null); setMissing(null); setDraft(null); setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPhase("idle"); };
   const release = () => {
     if (!controllerRef.current) return;
     void stopVoice();
@@ -205,12 +346,12 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const listening = phase === "listening";
   // Once there is a reply on screen it stays put while listening, so the button
   // never moves under the thumb.
-  const resting = !answer && !heard && !pending;
+  const resting = !answer && !heard && !waiting;
   const mic = (extra: string) => (
     <button
       data-tour="assistant"
       className={`mic ${extra}${listening ? " live" : ""}${phase === "thinking" ? " busy" : ""}`}
-      aria-label={listening ? "Listening. Release when done" : pending ? "Hold and say yes or no" : COPY[language].mic}
+      aria-label={listening ? "Listening. Release when done" : waiting ? "Hold and say yes or no" : COPY[language].mic}
       disabled={phase === "loading" || phase === "thinking"}
       onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void startVoice(); }}
       onPointerUp={release}
@@ -225,7 +366,24 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
     <section className={`hero${resting ? "" : " replied"}`} ref={heroRef} aria-label="Voice assistant">
       {!resting && (
         <div className="hero-reply" aria-live="polite">
-          {pending ? (
+          {draft || (saved && phase !== "thinking") ? (
+            <>
+              <p className="hero-asked">{heard}</p>
+              <NoteCard
+                language={(draft ?? saved)!.lang}
+                rows={draft ? draft.notes.map((n) => ({ item: n.item, oldPrice: n.item.pricePerUnit, newPrice: n.price, stock: n.stock, cost: n.cost, daysAgo: n.daysAgo })) : saved!.rows}
+              />
+              <p className="hero-source">{draft ? answer.split(/(?<=[.।?])\s/)[0] : LINES[saved!.lang].noted}</p>
+              <div className="actions">
+                {draft ? (
+                  <>
+                    <button className="primary" onClick={() => void confirm()}>Save</button>
+                    <button onClick={() => void cancel()}>Cancel</button>
+                  </>
+                ) : <button onClick={() => void undo()}>Undo</button>}
+              </div>
+            </>
+          ) : pending ? (
             <>
               <p className="hero-asked">Confirm this change</p>
               {pending.kind === "price-update" || pending.kind === "item-add" ? (
@@ -243,6 +401,13 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
             <>
               {heard && <p className="hero-asked">{heard}</p>}
               <p className={`hero-answer${answer.length > 90 && phase !== "thinking" ? " long" : ""}`}>{phase === "thinking" ? "Checking…" : readable(answer)}</p>
+              {phase !== "thinking" && missing?.what.need === "which" && (
+                <div className="choices">
+                  {missing.what.items.map((i) => (
+                    <button key={i.id} onClick={() => void ask(i.name)}>{localizedName(i, missing.lang)}<small>{rupees(i.pricePerUnit)}/{i.baseUnit}</small></button>
+                  ))}
+                </div>
+              )}
               {phase !== "thinking" && source && source !== "none" && (
                 <p className="hero-source">{SOURCE[source] ?? source}{sourceDate && `, ${readable(sourceDate)}`}</p>
               )}
@@ -256,14 +421,14 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
       {resting && <p className="hero-title">{listening ? "Listening…" : phase === "loading" ? "Loading…" : COPY[language].title}</p>}
       {resting && !listening && <p className="hero-source">{COPY[language].capabilities}</p>}
       {listening ? <p className="hero-source">{resting ? "Release when done" : "Listening… release when done"}</p>
-        : pending ? <p className="hero-source">Or hold and say yes</p>
+        : waiting ? <p className="hero-source">Or hold and say yes</p>
         : typing ? (
           <form className="hero-form" onSubmit={(event) => { event.preventDefault(); if (input.trim()) void ask(input); }}>
-            <input autoFocus value={input} onChange={(event) => setInput(event.target.value)} placeholder={COPY[language].placeholder} aria-label="Type a question or catalogue change" />
-            <button className="primary" disabled={!input.trim() || phase === "thinking"}>Ask</button>
+            <input autoFocus value={input} onChange={(event) => setInput(event.target.value)} placeholder={COPY[language].placeholder} aria-label="Type a price, new stock or a question" />
+            <button className="primary" disabled={!input.trim() || phase === "thinking"}>OK</button>
           </form>
         ) : null}
-      {!listening && !pending && (
+      {!listening && !waiting && (
         <div className="hero-links">
           <button onClick={() => setTyping((on) => !on)}>{typing ? "Speak instead" : "Type instead"}</button>
           <select value={language} aria-label="Assistant language" onChange={(event) => { void saveLanguage(event.target.value as OwnerLanguage); onChange(); }}>

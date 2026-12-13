@@ -1,7 +1,7 @@
 import { Speaker } from "./speak";
 import { saveVoiceForLater, speakRecorded, speakSarvam, speakSaved, stopTts, ttsAvailable } from "./tts";
 
-import { rememberedEngines } from "./engines";
+import { looksOffline, rememberedEngines, speechServiceResting } from "./engines";
 
 /**
  * Speaks the reply in a real regional voice: from the recordings that ship with
@@ -33,7 +33,7 @@ export class Narrator {
         this.onVoice?.(voice);
         return true;
       };
-      const online = this.sarvamOk && navigator.onLine;
+      const online = this.sarvamOk && navigator.onLine && !looksOffline() && !speechServiceResting();
       // Whatever is on the phone starts at once; Sarvam is asked only for the rest.
       if (await said("device", speakRecorded(text, language, "whole"))) return;
       if (await said("device", speakSaved(text, language))) return;

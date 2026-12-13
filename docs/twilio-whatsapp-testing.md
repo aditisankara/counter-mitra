@@ -2,17 +2,21 @@
 
 ## Current status
 
-Twilio-based WhatsApp nudges are **not implemented yet**.
+**Built, and off until the Twilio settings below are added.** Every evening the server
+compares mandi rates with what they were when the owner set each price
+(`server/alerts`). When one has risen enough it sends a phone notification, a WhatsApp
+message, or both. The owner turns these on in **Owner → Settings → Price alerts**,
+which also has **Send a test alert**.
 
-The app currently builds price-movement nudges locally from mandi data and shows
-them in Owner mode. It does not send those nudges to WhatsApp. There is currently
-no Twilio client, outbound-message endpoint, scheduler, delivery-status handler,
-or Twilio configuration in the application.
+- The Node server keeps alert settings in `data/alerts.json` (set `ALERTS_FILE` to move
+  it). The Cloudflare Worker keeps them in KV and runs from a cron trigger.
+- Only numbers listed in `TWILIO_WHATSAPP_TO` are ever messaged (separate several with
+  commas). The site is public, so without this a stranger could message anyone.
+- Each rise is sent once, and again only if the rate climbs by as much again. A message
+  that fails is tried again the next evening.
+- Automated tests use a fake Twilio. No real message has been sent yet.
 
-This means adding credentials to `.env` today will not make WhatsApp messages
-send. The sender workflow must be implemented first.
-
-## Credentials the implementation will need
+## Credentials
 
 Keep these values in the backend `.env` file only. Never expose them through a
 `VITE_` variable or commit them to Git.
@@ -30,8 +34,8 @@ TWILIO_WHATSAPP_TO=whatsapp:+91xxxxxxxxxx
 - `TWILIO_WHATSAPP_TO` is the owner's WhatsApp number in E.164 format, prefixed
   with `whatsapp:`.
 - Production, business-initiated nudges will also need an approved WhatsApp
-  sender and an approved Content Template SID. A future implementation should
-  store that as `TWILIO_WHATSAPP_CONTENT_SID`.
+  sender and an approved Content Template SID, set as `TWILIO_WHATSAPP_CONTENT_SID`. The
+  template needs two variables: `{{1}}` is the headline and `{{2}}` the details.
 
 For a hackathon demo, an Account SID plus Auth Token is the simplest setup. A
 restricted Twilio API key is preferable for a production deployment.
@@ -49,7 +53,7 @@ Only phone numbers that joined your Sandbox can receive Sandbox messages. A
 Sandbox membership may expire, so rejoin if a previously working demo starts
 returning recipient errors.
 
-## Test procedure after the sender is implemented
+## Test procedure
 
 ### 1. Configuration check
 
@@ -62,7 +66,7 @@ npm run dev:all
 Check `http://localhost:8787/api/health`. The implemented version should report
 WhatsApp as configured without returning any credential values.
 
-Expected result: a field such as `whatsapp.configured` is `true`.
+Expected result: `engines.whatsapp.configured` is `true`.
 
 ### 2. Safe test-message check
 
@@ -107,8 +111,8 @@ Verify each of these before the demo:
 An owner message to the Sandbox opens a 24-hour customer-service window. Within
 that window, free-form replies are allowed. A proactive nudge sent outside that
 window generally needs an approved WhatsApp content template; it cannot be sent
-as arbitrary free-form text. The implementation should therefore support a
-Content Template SID rather than relying only on a plain message body.
+as arbitrary free-form text. With `TWILIO_WHATSAPP_CONTENT_SID` set, the template is
+used; without it, a plain message is sent, which only works inside the window.
 
 Twilio's official references:
 
@@ -116,14 +120,8 @@ Twilio's official references:
 - [Test with the WhatsApp Sandbox](https://www.twilio.com/docs/whatsapp/sandbox)
 - [WhatsApp customer-service window](https://www.twilio.com/docs/whatsapp/key-concepts)
 
-## Minimum implementation still required
+## Still missing
 
-- backend-only Twilio configuration and health status;
-- an outbound WhatsApp sender with timeouts and redacted errors;
-- an approved-template path for proactive/out-of-window alerts;
-- recipient opt-in and an explicit on/off setting;
-- event-level deduplication so restarts do not resend the same alert;
-- delivery-state persistence and retry behavior;
-- a manual **Send test message** action for demo setup;
-- tests using a mocked Twilio API (automated tests must not send real messages).
-
+- delivery receipts from Twilio (a message counts as sent when Twilio accepts it);
+- retrying sooner than the next evening;
+- letting any owner confirm their own number, instead of the server's list.

@@ -59,11 +59,12 @@ export async function recorded(text: string, language: string, how: HowRecorded)
   if (has(text)) return new Blob([cut(text)], { type: "audio/aac" });
   if (how === "whole") return null;
 
-  const all = piecesFor(text, lang, has);
-  // An item the owner added has no recording. Its price alone is the last resort.
-  if (how === "joined" && all?.includes(null)) return null;
-  const pieces = all?.filter((p): p is string => p !== null);
-  if (!pieces?.length) return null;
+  // Sentence by sentence. What has no recording (an item the owner added, a longer
+  // reply) is left out, but only as the last resort.
+  const all = text.split(/(?<=[.।?!])\s+/).flatMap((s) => piecesFor(s, lang, has) ?? piecesFor(s.replace(/[.।]$/, ""), lang, has) ?? [null]);
+  if (how === "joined" && all.includes(null)) return null;
+  const pieces = all.filter((p): p is string => p !== null);
+  if (!pieces.length) return null;
   try {
     const sounds = (await Promise.all(pieces.map((p) => decode(cut(p))))).map((s) => trimQuiet(s, RATE));
     const pause = Math.round(RATE * PAUSE_S);

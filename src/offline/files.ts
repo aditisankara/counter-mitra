@@ -95,12 +95,15 @@ async function each<T>(list: string[], get: (u: string) => Promise<T>): Promise<
 
 const LOOK_AFTER_MS = 1500;
 const TOO_LONG_MS = 10_000;
+/** A connection that has sent nothing for this long is dead. */
+const DEAD_MS = 20_000;
 
 /** With `unlessSlow` (total size), gives up early if it would take too long. */
 async function download(url: string, unlessSlow?: number): Promise<Uint8Array> {
   const stop = new AbortController();
   const started = Date.now();
   let size = 0;
+  let dead = setTimeout(() => stop.abort(), DEAD_MS);
   const look = unlessSlow && setTimeout(() => {
     if (size === 0 || (unlessSlow / size) * (Date.now() - started) > TOO_LONG_MS) stop.abort();
   }, LOOK_AFTER_MS);
@@ -116,8 +119,11 @@ async function download(url: string, unlessSlow?: number): Promise<Uint8Array> {
       if (done) return join(chunks);
       chunks.push(value);
       size += value.length;
+      clearTimeout(dead);
+      dead = setTimeout(() => stop.abort(), DEAD_MS);
     }
   } finally {
+    clearTimeout(dead);
     if (look) clearTimeout(look);
   }
 }

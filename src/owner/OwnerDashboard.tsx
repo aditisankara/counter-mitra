@@ -5,7 +5,10 @@ import { db, getSettings } from "../db/db";
 import type { Item, OwnerLanguage, Settings } from "../db/types";
 import ItemSearchList from "../items/ItemSearchList";
 import { listPacks } from "../lang";
+import { syncAlerts } from "../alerts/alerts";
 import { getNudges } from "../mandi/mandiData";
+import { amount } from "./notes/replies";
+import { lastRestock, stockFacts } from "./notes/store";
 import { ownerTour, Tour, useTour } from "../tour";
 import OwnerAssistant from "./assistant/OwnerAssistant";
 import { PinSetup } from "./PinPad";
@@ -13,10 +16,12 @@ import DataIO from "./sections/DataIO";
 import { AddItemPage, EditItemPage } from "./sections/ItemPages";
 import MandiNudges from "./sections/MandiNudges";
 import MissingItems from "./sections/MissingItems";
+import PriceAlerts from "./sections/PriceAlerts";
+import Stock from "./sections/Stock";
 import PriceHistory from "./sections/PriceHistory";
 
 type Page =
-  | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" }
+  | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" | "alerts" | "stock" }
   | { name: "item"; id: number; from: "home" | "review" };
 
 const HOME: Page = { name: "home" };
@@ -35,6 +40,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
   const [page, setPage] = useState<Page>(HOME);
   const [version, setVersion] = useState(0);
   const [items, setItems] = useState<Item[] | null>(null);
+  const [restocked, setRestocked] = useState<Map<number, string>>(new Map());
   const [reviewCount, setReviewCount] = useState(0);
   const [missingCount, setMissingCount] = useState(0);
   const homeScroll = useRef(0);
@@ -48,8 +54,25 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
       const [all, nudges, missing] = await Promise.all([db.items.orderBy("name").toArray(), getNudges(), db.missing.count()]);
       if (!alive) return;
       setItems(all); setReviewCount(nudges.length); setMissingCount(missing);
+      // Told, or worked out from the last price change.
+      const { restocks, changes } = await stockFacts();
+      if (!alive) return;
+      setRestocked(new Map(all.flatMap((i) => {
+        const last = lastRestock(i.id as number, restocks, changes);
+        if (!last) return [];
+        const date = new Date(last.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+        return [[i.id as number, last.quantity === null ? `Price changed ${date}` : `Last stock ${date}, ${amount(last.quantity, i.baseUnit, "en")}`] as const];
+      })));
     })();
     return () => { alive = false; };
+  }, [version]);
+
+  // The server compares against these prices, so tell it soon after any change.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncAlerts().then((v) => v && getNudges().then((n) => setReviewCount(n.length))).catch(() => undefined);
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [version]);
 
   const go = (next: Page) => {
@@ -77,6 +100,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
         <main className="owner-body">
           <nav className="rows" data-tour="alerts">
             <Row title="Prices to review" count={reviewCount} onClick={() => go({ name: "review" })} />
+            <Row title="Stock that came in" onClick={() => go({ name: "stock" })} />
             <Row title="Asked for, not on your list" count={missingCount} onClick={() => go({ name: "missing" })} />
           </nav>
           <div className="section-head" data-tour="prices">
@@ -84,7 +108,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
             <button className="text-btn" onClick={() => go({ name: "add" })}>Add item</button>
           </div>
           {items && (items.length > 0
-            ? <ItemSearchList items={items} onPick={(it) => go({ name: "item", id: it.id as number, from: "home" })} />
+            ? <ItemSearchList items={items} note={(it) => restocked.get(it.id as number)} onPick={(it) => go({ name: "item", id: it.id as number, from: "home" })} />
             : <p className="muted">Your list is empty. Add your first item to start answering prices.</p>)}
         </main>
       </div>
@@ -94,6 +118,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
           <MandiNudges onChange={changed} onReviewPrice={(id) => go({ name: "item", id, from: "review" })} />
         </Sub>
       )}
+      {page.name === "stock" && <Sub title="Stock that came in" onBack={toHome}><Stock onChange={changed} /></Sub>}
       {page.name === "missing" && <Sub title="Not on your list" onBack={toHome}><MissingItems onChange={changed} /></Sub>}
       {page.name === "item" && (
         <EditItemPage key={page.id} id={page.id} onBack={() => go({ name: page.from })} onSaved={() => { changed(); go({ name: page.from }); }} />
@@ -110,6 +135,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
       )}
       {page.name === "backup" && <Sub title="Backup and restore" onBack={toSettings}><DataIO onChange={changed} /></Sub>}
       {page.name === "history" && <Sub title="Price history" onBack={toSettings}><PriceHistory /></Sub>}
+      {page.name === "alerts" && <Sub title="Price alerts" onBack={toSettings}><PriceAlerts onChange={changed} /></Sub>}
       {page.name === "pin" && (
         <Sub title="Change PIN" onBack={toSettings}>
           <PinSetup firstTitle="Enter a new PIN" onSet={async (pin) => { await changePin(pin); toSettings(); }} />
@@ -135,7 +161,7 @@ function Row({ title, count = 0, onClick }: { title: string; count?: number; onC
 }
 
 function SettingsPage({ open, onChange, onReplayTour }: {
-  open: (page: "backup" | "history" | "pin") => void;
+  open: (page: "backup" | "history" | "pin" | "alerts") => void;
   onChange: () => void;
   onReplayTour: () => void;
 }) {
@@ -164,7 +190,7 @@ function SettingsPage({ open, onChange, onReplayTour }: {
         </label>
         <label className="row">
           <span>Assistant speaks</span>
-          <select value={s.ownerLanguage ?? "en"} onChange={(e) => void save({ ownerLanguage: e.target.value as OwnerLanguage })}>
+          <select value={s.ownerLanguage ?? s.tourLanguage ?? "en"} onChange={(e) => void save({ ownerLanguage: e.target.value as OwnerLanguage })}>
             <option value="en">English</option>
             <option value="hi">हिंदी</option>
             <option value="kn">ಕನ್ನಡ</option>
@@ -180,6 +206,7 @@ function SettingsPage({ open, onChange, onReplayTour }: {
 
       <h2 className="group">Shop data</h2>
       <div className="rows">
+        <Row title="Price alerts" onClick={() => open("alerts")} />
         <Row title="Price history" onClick={() => open("history")} />
         <Row title="Backup and restore" onClick={() => open("backup")} />
         <label className="row">
