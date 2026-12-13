@@ -23,11 +23,17 @@ const REST_MS = 5 * 60_000;
 let restUntil = 0;
 export const speechServiceResting = () => Date.now() < restUntil;
 
-/** `status`: what the speech service said, if it was asked. */
-export function noteServer(answered: boolean, status = 0): void {
+// Too many calls today (ours or Sarvam's own limit): the phone listens instead,
+// quietly. Comes back when the server says, and at most an hour later.
+const BUSY_MS = 2 * 60_000;
+const BUSY_MAX_MS = 60 * 60_000;
+
+/** `status`: what the speech service said, if it was asked. `retryAfter` in seconds. */
+export function noteServer(answered: boolean, status = 0, retryAfter = 0): void {
   if (reached !== answered) note(answered ? "server reached" : "server NOT reached");
   reached = answered;
   if (status >= 401 && status <= 403) { restUntil = Date.now() + REST_MS; setRefused(true); }
+  else if (status === 429) restUntil = Date.now() + Math.min(retryAfter > 0 ? retryAfter * 1000 : BUSY_MS, BUSY_MAX_MS);
   else if (status === 200) { restUntil = 0; setRefused(false); }
   changed();
 }
@@ -44,6 +50,28 @@ function setRefused(yes: boolean): void {
 }
 export const speechState = (): SpeechState =>
   (typeof navigator !== "undefined" && navigator.onLine === false) || looksOffline() ? "offline" : refused ? "refused" : "ok";
+
+/** Seconds the server asked us to wait, if it said. */
+export const retryAfterOf = (res: Response): number => Number(res.headers.get("retry-after")) || 0;
+
+// The server counts calls that cost money per phone, so each phone sends one
+// random id, kept between visits. It says nothing about the shop or the person.
+const DEVICE_KEY = "device-id";
+let device: string | null = null;
+function deviceId(): string {
+  if (device) return device;
+  try { device = localStorage.getItem(DEVICE_KEY); } catch { /* storage off */ }
+  if (!device || !/^[A-Za-z0-9-]{8,64}$/.test(device)) {
+    device = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join("-");
+    try { localStorage.setItem(DEVICE_KEY, device); } catch { /* storage off */ }
+  }
+  return device;
+}
+
+/** Headers for a call that costs money (speech, voice, LLM, mandi). */
+export const paidHeaders = (): Record<string, string> => ({ "Content-Type": "application/json", "X-Counter-Device": deviceId() });
 
 const watchers = new Set<() => void>();
 const changed = () => watchers.forEach((w) => w());

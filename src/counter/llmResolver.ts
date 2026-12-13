@@ -1,5 +1,5 @@
 import type { Item } from "../db/types";
-import { fetchEngines } from "../speech/engines";
+import { fetchEngines, paidHeaders } from "../speech/engines";
 
 export interface LlmSuggestion {
   itemId: number;
@@ -28,7 +28,7 @@ export async function llmResolve(
   try {
     const res = await fetch(`${baseUrl}/api/resolve`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: paidHeaders(),
       body: JSON.stringify({
         transcript,
         items: items.map((i) => ({ id: i.id, name: i.name, aliases: i.aliases })),

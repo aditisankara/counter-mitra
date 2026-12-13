@@ -6,7 +6,7 @@ import { note } from "../diary/diary";
 import { coolMic, warmMic } from "../audio/recorder";
 import { arrayBufferToBase64, encodeWav } from "../audio/wav";
 import { recorded, type HowRecorded } from "../offline/voice";
-import { fetchEngines, noteServer } from "./engines";
+import { fetchEngines, noteServer, paidHeaders, retryAfterOf, speechServiceResting } from "./engines";
 
 // Phones (iPhones above all) only let a page make sound from a player the person
 // has touched into life, and a reply is ready a second after the finger lifts. So
@@ -67,17 +67,18 @@ export function saveVoiceForLater(text: string, language: string, baseUrl = ""):
 async function voiceClip(text: string, language: string, baseUrl: string, waitMs: number): Promise<string | null> {
   const saved = await savedClip(text, language);
   if (saved) return saved;
+  if (speechServiceResting()) return null; // the phone's own voice speaks instead
   const key = clipKey(text, language);
   const store = await clipStore();
 
   const t = performance.now();
   const res = await fetch(`${baseUrl}/api/tts`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: paidHeaders(),
     body: JSON.stringify({ text, language }),
     signal: AbortSignal.timeout(waitMs),
   });
-  noteServer(true, res.status);
+  noteServer(true, res.status, retryAfterOf(res));
   note("api tts", { status: res.status, ms: performance.now() - t });
   if (!res.ok) return null;
   const data = (await res.json()) as { audio?: string; format?: string };

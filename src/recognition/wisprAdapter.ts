@@ -1,4 +1,5 @@
 import { PushToTalkRecorder } from "../audio/recorder";
+import { paidHeaders } from "../speech/engines";
 import {
   RecognitionError,
   type RecognitionAdapter,
@@ -59,7 +60,7 @@ class WisprController implements RecognitionController {
     try {
       res = await fetch(`${this.baseUrl}/api/wispr`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: paidHeaders(),
         body: JSON.stringify({ audio: rec.base64, languages: this.languages }),
       });
     } catch (err) {

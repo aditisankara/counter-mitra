@@ -1,7 +1,7 @@
 import { PushToTalkRecorder, type Recording } from "../audio/recorder";
 import { note } from "../diary/diary";
 import { earsReady, earsSaved } from "../offline/ears";
-import { fetchEngines, noteServer, speechServiceResting } from "../speech/engines";
+import { fetchEngines, noteServer, paidHeaders, retryAfterOf, speechServiceResting } from "../speech/engines";
 import { toBcp47 } from "./locale";
 import {
   RecognitionError,
@@ -76,7 +76,7 @@ class SarvamController implements RecognitionController {
     const rec = await this.recorder.stop({ compact: true });
     note("recorded", { seconds: rec.samples.length / 16000, loudest: rec.peak, small: rec.small?.mime ?? "none" });
     const answer = this.ask(rec);
-    if (!this.backup || !(earsReady() || earsSaved())) return answer;
+    if (!this.backup || !(earsReady() || earsSaved())) return answer.catch((e: unknown) => this.phoneInstead(e, rec));
 
     // On a slow line the phone works it out too, and whichever knows first is the
     // answer. If the phone is not sure, its best try is kept for when Sarvam fails.
@@ -93,6 +93,16 @@ class SarvamController implements RecognitionController {
     });
   }
 
+  /** Too many calls today, or too long to send: the phone works it out, if it can. */
+  private async phoneInstead(e: unknown, rec: Recording): Promise<RecognitionResult> {
+    const status = e instanceof RecognitionError ? e.status : undefined;
+    if ((status === 429 || status === 413) && this.backup) {
+      const local = await this.backup(rec.samples, rec.peak)?.catch(() => null);
+      if (local) return local;
+    }
+    throw e;
+  }
+
   private async ask(rec: Recording): Promise<RecognitionResult> {
     // Sarvam wants a BCP-47 code, or "unknown" to autodetect.
     const language = this.languages?.[0]
@@ -105,12 +115,12 @@ class SarvamController implements RecognitionController {
       try {
         const res = await fetch(`${this.baseUrl}/api/sarvam`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: paidHeaders(),
           body: JSON.stringify({ audio, mime, language: lang, mode: this.sttMode }),
           // With a backup ready there is no reason to wait long on a bad line.
           signal: this.backup && earsReady() ? AbortSignal.timeout(BACKUP_AFTER_MS) : undefined,
         });
-        noteServer(true, res.status);
+        noteServer(true, res.status, retryAfterOf(res));
         note("api stt", { status: res.status, ms: performance.now() - t, kb: audio.length / 1024, type: mime, lang });
         return res;
       } catch (err) {
@@ -125,7 +135,7 @@ class SarvamController implements RecognitionController {
     // If this browser's format does not work, resend plain and stop trying it.
     let res = rec.small && smallWorks ? await send(rec.small.base64, rec.small.mime) : await plain();
     if (rec.small && smallWorks) {
-      const refused = res.status >= 400 && res.status < 500 && res.status !== 429 && !speechServiceResting();
+      const refused = res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 413 && !speechServiceResting();
       // There was clearly sound, yet nothing was understood: rule out the format.
       const deaf = res.ok && rec.peak > 0.1 && !((await res.clone().json()) as { text?: string }).text?.trim();
       if (refused || deaf) {

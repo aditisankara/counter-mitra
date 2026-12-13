@@ -21,6 +21,7 @@ import { diaryFile } from "./diaryFile.mjs";
 import { fetchFeed } from "./alerts/feed.mjs";
 import { fileStore } from "./alerts/fileStore.mjs";
 import { whatsappFrom } from "./alerts/whatsapp.mjs";
+import { audioProblem, createGuard, deviceOf, limitsFrom, sameSite } from "./guard.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +38,8 @@ const demoShopCount = sql
 const SARVAM_KEY = process.env.SARVAM_API_KEY || "";
 const SARVAM_URL =
   process.env.SARVAM_STT_URL || "https://api.sarvam.ai/speech-to-text";
+const SARVAM_TTS_URL =
+  process.env.SARVAM_TTS_URL || "https://api.sarvam.ai/text-to-speech";
 const SARVAM_MODEL = process.env.SARVAM_MODEL || "saaras:v4";
 
 const WISPR_KEY = process.env.WISPRFLOW_API_KEY || "";
@@ -76,8 +79,37 @@ const diary = createDiary({ store: diaryFile(process.env.DIARY_FILE || resolve(_
 void diary.prune();
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: "40mb" })); // base64 WAV
+if (process.env.TRUST_PROXY) {
+  const hops = process.env.TRUST_PROXY;
+  app.set("trust proxy", /^\d+$/.test(hops) ? Number(hops) : hops);
+}
+// The shop catalogue API has its own keys and may be called from elsewhere.
+app.use("/api/v1", cors());
+
+// Everything else under /api is for our own page only, and the calls that cost
+// money are counted (server/guard.mjs). This runs before the body is read.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
+const PAID = { "/api/sarvam": "stt", "/api/wispr": "stt", "/api/tts": "tts", "/api/resolve": "llm", "/api/mandi": "mandi" };
+const guard = createGuard({ limits: limitsFrom(process.env) });
+app.use("/api", async (req, res, next) => {
+  if (req.originalUrl.startsWith("/api/v1")) return next();
+  const own = sameSite({
+    origin: req.get("origin"), host: req.get("host"), forwardedHost: req.get("x-forwarded-host"),
+    fetchSite: req.get("sec-fetch-site"), allowed: ALLOWED_ORIGINS,
+  });
+  if (!own) return res.status(403).json({ error: "other_site" });
+  const kind = req.method === "POST" ? PAID[req.originalUrl.split("?")[0]] : undefined;
+  if (!kind) return next();
+  try {
+    const verdict = await guard.check(kind, { ip: req.ip, device: deviceOf(req.get("x-counter-device")) });
+    if (verdict.ok) return next();
+    res.set("Retry-After", String(verdict.retryAfter));
+    return res.status(429).json({ error: "too_many", scope: verdict.scope });
+  } catch {
+    return next(); // counting failed: do not block the shop
+  }
+});
+app.use(express.json({ limit: "1mb" })); // a 20-second WAV is under 900 KB as base64
 app.use("/api/v1", createCatalogueRouter({ sql }));
 
 app.get("/api/health", (_req, res) => {
@@ -257,6 +289,8 @@ app.post("/api/sarvam", async (req, res) => {
       .status(400)
       .json({ error: "no_audio", message: "Missing base64 `audio` field." });
   }
+  const problem = audioProblem(audio, Object.hasOwn(AUDIO_EXT, mime ?? "") ? mime : "audio/wav");
+  if (problem) return res.status(problem === "too_long" ? 413 : 400).json({ error: problem });
 
   try {
     const wav = Buffer.from(audio, "base64");
@@ -326,7 +360,7 @@ app.post("/api/tts", async (req, res) => {
   }
   const language_code = TTS_LANGS.has(language) ? language : "en-IN";
   try {
-    const sarvam = await fetch("https://api.sarvam.ai/text-to-speech", {
+    const sarvam = await fetch(SARVAM_TTS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "api-subscription-key": SARVAM_KEY },
       body: JSON.stringify({
@@ -366,6 +400,8 @@ app.post("/api/wispr", async (req, res) => {
   if (!audio || typeof audio !== "string") {
     return res.status(400).json({ error: "no_audio", message: "Missing `audio`." });
   }
+  const problem = audioProblem(audio, "audio/wav");
+  if (problem) return res.status(problem === "too_long" ? 413 : 400).json({ error: problem });
   const payload = {
     audio,
     ...(Array.isArray(languages) && languages.length ? { language: languages } : {}),
@@ -412,6 +448,13 @@ if (existsSync(DIST_DIR)) {
     res.sendFile(resolve(DIST_DIR, "index.html"));
   });
 }
+
+// Any error (broken JSON, a body that is too big): a short JSON answer, never a stack.
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  const status = Number(err?.status ?? err?.statusCode) || 500;
+  res.status(status).json({ error: status === 413 ? "too_big" : status < 500 ? "bad_request" : "server_error" });
+});
 
 app.listen(PORT, () => {
   console.log(`[counter-mitra] server on http://localhost:${PORT}`);
