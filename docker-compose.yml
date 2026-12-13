@@ -34,6 +34,14 @@ services:
       - SARVAM_MODEL=${SARVAM_MODEL:-saaras:v4}
       - SARVAM_STT_URL=${SARVAM_STT_URL:-https://api.sarvam.ai/speech-to-text}
       - WISPRFLOW_API_KEY=${WISPRFLOW_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-sarvam-105b-conversations}
+      - OWNER_ASSISTANT_ENABLED=${OWNER_ASSISTANT_ENABLED:-false}
+      - OWNER_LLM_TIMEOUT_MS=${OWNER_LLM_TIMEOUT_MS:-8000}
+      - OWNER_LLM_LOG_LEVEL=${OWNER_LLM_LOG_LEVEL:-info}
+      - OWNER_ASSISTANT_TOKEN=${OWNER_ASSISTANT_TOKEN:-}
+      - DEMO_LOGIN_SHOP_KEY=${DEMO_LOGIN_SHOP_KEY:-counter-mitra-local-demo-key}
       - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgres://counter_mitra:counter_mitra_local@db:5432/counter_mitra}
       - DATA_GOV_API_KEY=${DATA_GOV_API_KEY:-}
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}

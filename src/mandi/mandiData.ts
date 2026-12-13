@@ -9,7 +9,7 @@ import {
   COMMODITY_BY_ITEM,
   DEFAULT_MANDI_THRESHOLD_PCT,
   commodityForItem,
-  priceForMapping,
+  recordForMapping,
 } from "./commodities";
 import { buildMarketCache, keyDate, type MandiMarketRow } from "./accrue";
 import { bargainNumber, type Bargain } from "./bargain";
@@ -17,7 +17,7 @@ import { cheapestMarket, type Cheapest } from "./cheapest";
 import { buyTiming, type BuyTiming } from "./trend";
 import { samplePriceHistory } from "./fixtures/priceHistory.sample";
 import type { MandiMarketPrice, MandiPricePoint } from "../db/types";
-import { type NudgeCandidate, type Nudge, collectNudges } from "./nudge";
+import { type NudgeCandidate, type Nudge, collectNudges, makeSimulatedPriceAlert } from "./nudge";
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
@@ -25,7 +25,7 @@ export type { MandiMarketRow };
 
 export interface MandiFeed {
   date: string | null;
-  records: { commodity: string; modalPrice: number }[];
+  records: { commodity: string; modalPrice: number; date?: string | null; observationCount?: number; basis?: string }[];
   /** Per-market detail (optional; older servers omit it). */
   markets?: MandiMarketRow[];
 }
@@ -63,15 +63,15 @@ export async function cacheFeed(feed: MandiFeed, now = Date.now()): Promise<void
   const seen = new Map<string, number>();
   for (const map of Object.values(COMMODITY_BY_ITEM)) {
     if (seen.has(map.key)) continue;
-    const price = priceForMapping(map, feed.records);
-    if (price != null) seen.set(map.key, price);
+    const record = recordForMapping(map, feed.records);
+    if (record) seen.set(map.key, record.modalPrice);
   }
-  const rows: MandiPrice[] = [...seen.entries()].map(([commodity, modalPrice]) => ({
-    commodity,
-    modalPrice,
-    date: feed.date,
-    fetchedAt: now,
-  }));
+  const rows: MandiPrice[] = [];
+  for (const [commodity, modalPrice] of seen) {
+    const map = Object.values(COMMODITY_BY_ITEM).find((entry) => entry.key === commodity);
+    const record = map ? recordForMapping(map, feed.records) : null;
+    rows.push({ commodity, modalPrice, date: record?.date ?? feed.date, fetchedAt: now });
+  }
   if (rows.length) await db.mandiPrices.bulkPut(rows);
 }
 
@@ -151,8 +151,8 @@ export async function dismissNudge(itemId: number, now = Date.now()): Promise<vo
 /** Items to review: from the server's daily check when alerts are on, else worked out here. */
 export async function getNudges(): Promise<Nudge[]> {
   const fromServer = serverNudges();
-  if (fromServer) return fromServer;
   const settings = await getSettings();
+  if (fromServer?.length) return fromServer;
   const threshold = settings.mandiThresholdPct ?? DEFAULT_MANDI_THRESHOLD_PCT;
   const [items, prices, baselines] = await Promise.all([
     db.items.toArray(),
@@ -183,7 +183,10 @@ export async function getNudges(): Promise<Nudge[]> {
       currentDate: cached ? cached.date : null,
     });
   }
-  return collectNudges(candidates, threshold);
+  const real = collectNudges(candidates, threshold);
+  if (real.length || settings.simulatedPriceAlertDismissedAt) return real;
+  const simulated = makeSimulatedPriceAlert(items);
+  return simulated ? [simulated] : [];
 }
 
 // ── Owner market insights (bargaining number; cheapest + timing added below) ──

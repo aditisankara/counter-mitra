@@ -125,12 +125,20 @@ export function commodityForItem(itemName: string): CommodityMap | null {
  */
 export function priceForMapping(
   map: CommodityMap,
-  records: { commodity: string; modalPrice: number }[],
+  records: { commodity: string; modalPrice: number; date?: string | null; observationCount?: number; basis?: string }[],
 ): number | null {
+  return recordForMapping(map, records)?.modalPrice ?? null;
+}
+
+/** Same selection as priceForMapping, retaining provenance for display/cache. */
+export function recordForMapping(
+  map: CommodityMap,
+  records: { commodity: string; modalPrice: number; date?: string | null; observationCount?: number; basis?: string }[],
+): { commodity: string; modalPrice: number; date?: string | null; observationCount?: number; basis?: string } | null {
   const rows = records.filter((r) => matchesCommodity(map, r.commodity));
   for (const word of map.match) {
     const r = rows.find((x) => wordIn(word, normalizeCommodity(x.commodity)));
-    if (r) return r.modalPrice;
+    if (r) return r;
   }
   return null;
 }

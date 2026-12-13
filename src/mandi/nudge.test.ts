@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type NudgeCandidate,
   collectNudges,
+  makeSimulatedPriceAlert,
   nudgeMessage,
   pctChange,
   shouldNudge,
@@ -103,5 +104,28 @@ describe("nudgeMessage", () => {
     expect(msg).toContain("~8%");
     expect(msg).toContain("₹50");
     expect(msg).toMatch(/review/i);
+  });
+});
+
+describe("makeSimulatedPriceAlert", () => {
+  it("creates a clearly marked price-rise alert for the seeded Onion item", () => {
+    const n = makeSimulatedPriceAlert(
+      [{ id: 7, name: "Onion", pricePerUnit: 60 }],
+      Date.parse("2026-12-13T12:00:00Z"),
+    );
+    expect(n).toMatchObject({
+      itemId: 7,
+      itemName: "Onion",
+      pctUp: 18,
+      retailPrice: 60,
+      suggested: 71,
+      simulated: true,
+      baselineDate: "2026-12-06",
+      currentDate: "2026-12-13",
+    });
+  });
+
+  it("does not fabricate an alert when Onion is not in the catalogue", () => {
+    expect(makeSimulatedPriceAlert([{ id: 1, name: "Sugar", pricePerUnit: 50 }])).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import cors from "cors";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createCatalogueRouter, provisionDemoShops } from "./catalogue.mjs";
+import { authenticateShopKey, createCatalogueRouter, hashShopKey, provisionDemoShops } from "./catalogue.mjs";
 import { connectDatabase } from "./database.mjs";
 import { createAlerts } from "./alerts/core.mjs";
 import { createDiary } from "./diary.mjs";
@@ -21,6 +21,8 @@ import { diaryFile } from "./diaryFile.mjs";
 import { fetchFeed } from "./alerts/feed.mjs";
 import { fileStore } from "./alerts/fileStore.mjs";
 import { whatsappFrom } from "./alerts/whatsapp.mjs";
+import { createOwnerAssistant } from "./ownerAssistant.mjs";
+import { issueDemoSession, verifyDemoSession } from "./demoLogin.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,14 +46,29 @@ const WISPR_URL =
   process.env.WISPRFLOW_REST_URL ||
   "https://platform-api.wisprflow.ai/api/v1/dash/api";
 
-// Optional LLM fallback for item resolution (OpenAI-compatible chat endpoint).
-// OFF unless both a base URL and a key are set. Works with OpenAI, Groq, Sarvam's
-// OpenAI-compatible endpoint, a local Ollama, etc. It only ever picks an existing
-// item id — never a price, never a new item.
+// Optional OpenAI-compatible model. The counter uses it only as an item resolver.
+// Owner mode can additionally use typed tools when explicitly enabled in the
+// environment and explicitly opted into on the device. Neither path executes a
+// model-supplied write directly.
 const LLM_URL = process.env.LLM_BASE_URL || "";
 const LLM_KEY = process.env.LLM_API_KEY || "";
 const LLM_MODEL = process.env.LLM_MODEL || "gpt-4o-mini";
 const LLM_ON = Boolean(LLM_URL && LLM_KEY);
+const OWNER_ASSISTANT_ON = LLM_ON && /^(1|true|yes|on)$/i.test(process.env.OWNER_ASSISTANT_ENABLED || "");
+const OWNER_LLM_TIMEOUT_MS = Math.max(1_000, Math.min(30_000, Number(process.env.OWNER_LLM_TIMEOUT_MS || 8_000)));
+const OWNER_LLM_LOG_LEVEL = /^(debug|info|warn|error)$/i.test(process.env.OWNER_LLM_LOG_LEVEL || "")
+  ? process.env.OWNER_LLM_LOG_LEVEL.toLowerCase()
+  : "info";
+const OWNER_ASSISTANT_TOKEN = process.env.OWNER_ASSISTANT_TOKEN || "";
+const DEMO_LOGIN_SHOP_KEY = process.env.DEMO_LOGIN_SHOP_KEY || "";
+const ownerAssistant = createOwnerAssistant({
+  baseUrl: LLM_URL,
+  apiKey: LLM_KEY,
+  model: LLM_MODEL,
+  enabled: OWNER_ASSISTANT_ON,
+  timeoutMs: OWNER_LLM_TIMEOUT_MS,
+  logLevel: OWNER_LLM_LOG_LEVEL,
+});
 
 // Mandi (APMC) wholesale prices from data.gov.in (Agmarknet). Used ONLY to
 // suggest the owner review a retail price when the wholesale source moves — never
@@ -77,8 +94,88 @@ void diary.prune();
 
 const app = express();
 app.use(cors());
+app.use("/api/demo/login", express.json({ limit: "8kb" }));
+// Owner requests are tiny. Parse them with a narrow limit before the larger
+// audio-friendly parser, which remains available to speech endpoints.
+app.use("/api/owner", express.json({ limit: "32kb" }));
 app.use(express.json({ limit: "40mb" })); // base64 WAV
+app.use((req, _res, next) => {
+  const session = verifyDemoSession(DEMO_LOGIN_SHOP_KEY, req.get("X-Demo-Session"));
+  if (session) { req.demoShopKey = DEMO_LOGIN_SHOP_KEY; req.demoUsername = session.username; }
+  next();
+});
+app.use("/api/v1", (req, res, next) => {
+  const started = Date.now();
+  res.on("finish", () => console.log(JSON.stringify({
+    time: new Date().toISOString(),
+    component: "catalogue-api",
+    method: req.method,
+    path: req.originalUrl,
+    status: res.statusCode,
+    elapsedMs: Date.now() - started,
+    authenticated: Boolean(req.demoShopKey || req.get("X-Shop-Key")),
+  })));
+  next();
+});
 app.use("/api/v1", createCatalogueRouter({ sql }));
+
+const demoLoginRate = new Map();
+app.post("/api/demo/login", async (req, res) => {
+  try {
+    const origin = req.get("Origin");
+    if (origin) {
+      let expected;
+      try { expected = new URL(`${req.protocol}://${req.get("host")}`).origin; } catch { expected = ""; }
+      if (origin !== expected) return res.status(403).json({ error: "cross_origin_blocked" });
+    }
+    const bucket = `${req.ip}:${Math.floor(Date.now() / 60_000)}`;
+    const used = (demoLoginRate.get(bucket) ?? 0) + 1;
+    demoLoginRate.set(bucket, used);
+    if (used > 30) return res.status(429).json({ error: "rate_limited", message: "Too many login attempts. Please wait a minute." });
+    const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    if (!username || username.length > 80 || !password || password.length > 200) return res.status(400).json({ error: "invalid_demo_login", message: "Enter a username and password." });
+    if (!DEMO_LOGIN_SHOP_KEY) return res.status(503).json({ error: "demo_login_unavailable", message: "Demo login is not configured." });
+    const shop = sql ? await authenticateShopKey(sql, DEMO_LOGIN_SHOP_KEY) : { slug: "local" };
+    if (!shop) return res.status(503).json({ error: "demo_shop_unavailable", message: "The configured demo shop key is invalid." });
+    return res.json({ ok: true, username, sessionToken: issueDemoSession(DEMO_LOGIN_SHOP_KEY, username) });
+  } catch (error) {
+    console.error("[counter-mitra] demo login failed", error);
+    return res.status(500).json({ error: "demo_login_failed", message: "Could not connect the demo shop." });
+  }
+});
+
+const ownerRate = new Map();
+async function protectOwnerAssistant(req, res, next) {
+  try {
+    const origin = req.get("Origin");
+    if (origin) {
+      let expected;
+      try { expected = new URL(`${req.protocol}://${req.get("host")}`).origin; } catch { expected = ""; }
+      if (origin !== expected) return res.status(403).json({ error: "cross_origin_blocked", message: "Owner assistance is same-origin only." });
+    }
+    const presentedKey = req.demoShopKey || req.get("X-Shop-Key") || "";
+    const credentialBucket = presentedKey ? hashShopKey(presentedKey).slice(0, 16) : "anonymous";
+    const bucket = `${req.ip}:${credentialBucket}:${Math.floor(Date.now() / 60_000)}`;
+    const used = (ownerRate.get(bucket) ?? 0) + 1;
+    ownerRate.set(bucket, used);
+    if (ownerRate.size > 2_000) {
+      const currentMinute = Math.floor(Date.now() / 60_000);
+      for (const key of ownerRate.keys()) if (!key.endsWith(`:${currentMinute}`)) ownerRate.delete(key);
+    }
+    if (used > 20) return res.status(429).json({ error: "rate_limited", message: "Too many Smart help requests. Please wait a minute." });
+
+    const key = presentedKey;
+    const shop = sql ? await authenticateShopKey(sql, key) : null;
+    const localTokenOk = !sql && OWNER_ASSISTANT_TOKEN && key === OWNER_ASSISTANT_TOKEN;
+    const demoSessionOk = !sql && Boolean(req.demoShopKey) && key === DEMO_LOGIN_SHOP_KEY;
+    if (!shop && !localTokenOk && !demoSessionOk) return res.status(401).json({ error: "owner_auth_required", message: "A valid shop key is required for Smart help." });
+    req.shop = shop ?? { id: "local", slug: "local", name: "local" };
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
 
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -91,10 +188,7 @@ app.get("/api/health", (_req, res) => {
       sarvam: { hasKey: Boolean(SARVAM_KEY), model: SARVAM_MODEL },
       wispr: { hasKey: Boolean(WISPR_KEY) },
       llm: { configured: LLM_ON, model: LLM_ON ? LLM_MODEL : null },
-      // The general item resolver uses the configured LLM. Owner planning is
-      // deliberately disabled until a separate, explicit data-sharing consent
-      // path exists for transcripts/catalogue context.
-      ownerAssistant: { configured: false },
+      ownerAssistant: { configured: ownerAssistant.configured, model: ownerAssistant.configured ? LLM_MODEL : null },
       tts: { configured: Boolean(SARVAM_KEY) },
       mandi: { configured: MANDI_ON },
       whatsapp: { configured: Boolean(WHATSAPP) },
@@ -157,6 +251,39 @@ app.all("/api/alerts/:action", async (req, res) => {
     res.status(status).json(body);
   } catch {
     res.status(500).json({ error: "alerts_error" });
+  }
+});
+
+/**
+ * The model may select one typed owner tool, but it never executes tools. The
+ * browser validates the call again and runs it against local IndexedDB. Both
+ * routes require an explicit per-device owner opt-in (`consent: true`).
+ */
+app.post("/api/owner/plan", protectOwnerAssistant, async (req, res) => {
+  try {
+    return res.json(await ownerAssistant.plan(req.body));
+  } catch (error) {
+    return res.status(error?.status ?? 502).json({
+      error: "owner_llm_error",
+      message: error?.status === 403
+        ? "Turn on smart assistance in Owner mode before sending a request."
+        : error?.status === 400
+          ? "Please say that request again."
+          : "The smart assistant is temporarily unavailable; local commands still work.",
+    });
+  }
+});
+
+app.post("/api/owner/respond", protectOwnerAssistant, async (req, res) => {
+  try {
+    return res.json(await ownerAssistant.respond(req.body));
+  } catch (error) {
+    return res.status(error?.status ?? 502).json({
+      error: "owner_llm_error",
+      message: error?.status === 403
+        ? "Turn on smart assistance in Owner mode before sending a request."
+        : "I could not phrase that answer online, so the local explanation is being used.",
+    });
   }
 });
 
@@ -428,6 +555,9 @@ app.listen(PORT, () => {
   );
   console.log(
     `[counter-mitra] LLM fallback ${LLM_ON ? `ON (${LLM_MODEL})` : "off (optional)"}`,
+  );
+  console.log(
+    `[counter-mitra] Owner smart assistance ${ownerAssistant.configured ? `ON (${LLM_MODEL}, ${OWNER_LLM_LOG_LEVEL} logs)` : "off (set OWNER_ASSISTANT_ENABLED=true)"}`,
   );
   console.log(
     `[counter-mitra] Mandi prices ${MANDI_ON ? "key loaded" : "no key (optional)"}`,

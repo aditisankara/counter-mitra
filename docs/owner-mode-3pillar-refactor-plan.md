@@ -19,7 +19,7 @@ existing section components. The light "grocery-fresh" theme is already applied 
 | Pillar | Design content | Built from |
 |---|---|---|
 | **Prices** | "Heard but not known" card on top → price list (bilingual rows, ₹/unit, tap-to-edit, **+ Add**) | `MissingItems` + `ListEditor`; `VoiceUpdate` folded into add/edit |
-| **Alerts** | 4 signal cards: **bargaining · cheaper nearby · good time to buy · price moved** (Dismiss / Review price) | `MandiMarket` (3 features) + `MandiNudges` (the nudge) |
+| **Alerts** | 2 signals: **today's bargaining rate · price moved** (Dismiss / Review price) | `MandiMarket` (today's rate) + `MandiNudges` (the nudge) |
 | **Settings** | reply-language **hero** (toggle + fallback chips) → rows: Change PIN · Backup & restore · Price history · Show me how | `ReplyLangPicker` + `LangPicker` redesigned; `DataIO`; `PriceHistory`; owner tour |
 
 ## Stage 1 — Shell + re-home (the bulk, low-risk)
@@ -58,5 +58,5 @@ existing section components. The light "grocery-fresh" theme is already applied 
 ## Verification (per stage)
 - `npm run typecheck`, `npm test`, `npm run build` stay green at each stage.
 - Smoke-test in the preview: enter owner mode, walk the three pillars; Alerts shows the
-  demo-history buy-timing keyless; Settings language toggle + Change-PIN work; owner tour
+  simulated price-rise alert is keyless; Settings language toggle + Change-PIN work; owner tour
   runs on first unlock and replays from the "Show me how" row.

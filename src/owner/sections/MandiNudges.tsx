@@ -84,8 +84,12 @@ export default function MandiNudges({
     await reload();
   };
 
-  const dismiss = async (itemId: number) => {
-    await dismissNudge(itemId);
+  const dismiss = async (nudge: Nudge) => {
+    if (nudge.simulated) {
+      await db.settings.update("singleton", { simulatedPriceAlertDismissedAt: Date.now() });
+    } else {
+      await dismissNudge(nudge.itemId);
+    }
     onChange();
     await reload();
   };
@@ -103,6 +107,7 @@ export default function MandiNudges({
         nudges.map((n) => (
           <section key={n.itemId} className="entry">
             <h2>{n.itemName}</h2>
+            {n.simulated && <p className="muted"><strong>Simulated price-increase alert</strong> · Demo data, not a live mandi reading.</p>}
             <p>
               {n.market ? `${n.market} mandi` : "Mandi"} rate is up about {n.pctUp}%
               {n.baselineDate ? ` since ${shortDate(n.baselineDate)}` : ""}. Your price is {rupees(n.retailPrice)}
@@ -110,7 +115,7 @@ export default function MandiNudges({
             </p>
             <div className="actions left">
               <button className="primary" onClick={() => onReviewPrice(n.itemId)}>Change price</button>
-              <button onClick={() => void dismiss(n.itemId)}>Dismiss</button>
+              <button onClick={() => void dismiss(n)}>Dismiss</button>
               <a className="share" href={shareLink(n)} target="_blank" rel="noreferrer">Send on WhatsApp</a>
             </div>
           </section>

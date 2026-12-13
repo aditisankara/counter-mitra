@@ -93,6 +93,12 @@ function tokens(raw: string): Token[] {
   return out;
 }
 
+/** Relative price arithmetic is a protected local rule, never delegated to an LLM. */
+export function isRelativePriceRequest(raw: string): boolean {
+  const said = tokens(raw).filter((token) => !token.stop).map((token) => token.text);
+  return said.some((word) => W.UP.has(word) || W.DOWN.has(word));
+}
+
 /** Unit word -> unit, and whether its ending means "for one" (ಕೆಜಿಗೆ). */
 function unitOf(word: string): { unit: CanonicalUnit; per: boolean } | null {
   const per = /(ಗೆ|ಕ್ಕೆ)$/.test(word);

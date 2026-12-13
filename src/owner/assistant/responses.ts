@@ -98,14 +98,14 @@ export function fallbackAnswer(call: OwnerToolCall, result: OwnerToolResult, lan
       return `Over ${d.periodDays} days, ${d.item} ${direction} from ${money(s.first)} to ${money(s.latest)} per ${d.unit} (${n(s.percentChange)}%). The median was ${money(s.median)}, with a ${money(s.min)}–${money(s.max)} range. This is a ${quality} signal based on ${s.observations} dated observations.`;
     }
     case "get_latest_mandi_price":
-      if (language === "hi") return `${d.item} का नवीनतम APMC थोक मॉडल भाव ${money(d.modalPerKg)} प्रति किलो है, तारीख ${result.sourceDate ?? "उपलब्ध नहीं"}।`;
-      if (language === "kn") return `${d.item}ನ ಇತ್ತೀಚಿನ APMC ಸಗಟು ಮಾದರಿ ಬೆಲೆ ಪ್ರತಿ ಕೆಜಿಗೆ ${money(d.modalPerKg)}, ದಿನಾಂಕ ${result.sourceDate ?? "ಲಭ್ಯವಿಲ್ಲ"}.`;
-      return `The latest APMC modal price for ${d.item} is ${money(d.modalPerKg)} per kg, dated ${result.sourceDate ?? "unknown"}.`;
+      if (language === "hi") return `${d.item} का नवीनतम तारीख वाला APMC क्षेत्रीय औसत थोक मॉडल भाव ${money(d.modalPerQuintal)} प्रति क्विंटल है, तारीख ${result.sourceDate ?? "उपलब्ध नहीं"}। यह मूल APMC इकाई है; इसे छोटी मात्रा में नहीं बदला गया है।`;
+      if (language === "kn") return `${d.item}ನ ಇತ್ತೀಚಿನ ದಿನಾಂಕದ APMC ಪ್ರದೇಶ ಸರಾಸರಿ ಸಗಟು ಮಾದರಿ ಬೆಲೆ ಪ್ರತಿ ಕ್ವಿಂಟಾಲ್‌ಗೆ ${money(d.modalPerQuintal)}, ದಿನಾಂಕ ${result.sourceDate ?? "ಲಭ್ಯವಿಲ್ಲ"}. ಇದು ಮೂಲ APMC ಘಟಕ; ಸಣ್ಣ ಪ್ರಮಾಣಕ್ಕೆ ಪರಿವರ್ತಿಸಿಲ್ಲ.`;
+      return `The latest-date APMC area-average wholesale modal price for ${d.item} is ${money(d.modalPerQuintal)} per quintal, dated ${result.sourceDate ?? "unknown"}. This is the original APMC unit and has not been converted to a smaller quantity.`;
     case "compare_mandi_prices": {
       const c = d.cheapest as Record<string, unknown>;
-      if (language === "hi") return `${c.market}, ${c.district} में सबसे कम उपलब्ध भाव ${money(c.modalPerKg)} प्रति किलो है, तारीख ${result.sourceDate ?? "उपलब्ध नहीं"}।`;
-      if (language === "kn") return `${c.market}, ${c.district}ನಲ್ಲಿ ಲಭ್ಯವಿರುವ ಅತಿ ಕಡಿಮೆ ಬೆಲೆ ಪ್ರತಿ ಕೆಜಿಗೆ ${money(c.modalPerKg)}, ದಿನಾಂಕ ${result.sourceDate ?? "ಲಭ್ಯವಿಲ್ಲ"}.`;
-      return `${c.market}, ${c.district} is the lowest available market at ${money(c.modalPerKg)} per kg, dated ${result.sourceDate ?? "unknown"}.`;
+      if (language === "hi") return `हर मंडी की नवीनतम उपलब्ध रिपोर्ट की तुलना में ${c.market}, ${c.district} का APMC थोक भाव सबसे कम है: ${money(c.modalPerQuintal)} प्रति क्विंटल, तारीख ${c.date ?? result.sourceDate ?? "उपलब्ध नहीं"}। एक ही दिन की किस्मों का औसत लिया गया है; इकाई बदली नहीं गई है।`;
+      if (language === "kn") return `ಪ್ರತಿ ಮಾರುಕಟ್ಟೆಯ ಇತ್ತೀಚಿನ ಲಭ್ಯ ವರದಿಗಳ ಹೋಲಿಕೆಯಲ್ಲಿ ${c.market}, ${c.district}ನ APMC ಸಗಟು ಬೆಲೆ ಅತಿ ಕಡಿಮೆ: ಪ್ರತಿ ಕ್ವಿಂಟಾಲ್‌ಗೆ ${money(c.modalPerQuintal)}, ದಿನಾಂಕ ${c.date ?? result.sourceDate ?? "ಲಭ್ಯವಿಲ್ಲ"}. ಒಂದೇ ದಿನದ ತಳಿಗಳನ್ನು ಸರಾಸರಿ ಮಾಡಲಾಗಿದೆ; ಘಟಕ ಬದಲಾಯಿಸಿಲ್ಲ.`;
+      return `Among each market's latest available report, ${c.market}, ${c.district} is lowest at ${money(c.modalPerQuintal)} per quintal, dated ${c.date ?? result.sourceDate ?? "unknown"}. Same-day varieties are averaged and the unit is not converted.`;
     }
     case "assess_buying_price":
       if (language === "hi") return `मौजूदा थोक भाव ${money(d.current)} प्रति क्विंटल है, हाल के मध्य भाव से ${n(d.currentVsMedianPct)}% अंतर। संकेत: ${d.verdict}। यह केवल सलाह है।`;

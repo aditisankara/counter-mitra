@@ -38,18 +38,19 @@ function rupees(value: number): number {
 }
 
 function configuredKey(settings: Settings): string {
+  if (settings.catalogueDemoToken?.trim()) return `demo:${settings.catalogueDemoToken.trim()}`;
   return (settings.catalogueShopKey ?? import.meta.env.VITE_SHOP_KEY ?? "").trim();
 }
 
 async function api<T>(key: string, path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (key.startsWith("demo:")) headers.set("X-Demo-Session", key.slice(5));
+  else headers.set("X-Shop-Key", key);
   const response = await fetch(`${API}${path}`, {
     ...init,
     signal: init.signal ?? AbortSignal.timeout(10_000),
-    headers: {
-      "Content-Type": "application/json",
-      "X-Shop-Key": key,
-      ...init.headers,
-    },
+    headers,
   });
   const body = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) {
@@ -256,7 +257,12 @@ export function syncCatalogue(): Promise<boolean> {
   running = (async () => {
     const settings = await getSettings();
     const key = configuredKey(settings);
-    if (!key) return false;
+    if (!key) {
+      console.info("[catalogue-sync] skipped: connect a shop key in Owner → Settings → Cloud catalogue");
+      return false;
+    }
+    const started = performance.now();
+    console.info("[catalogue-sync] started");
     try {
       let remote = await api<CatalogueResponse>(key, "/catalogue");
       const local = await db.items.toArray();
@@ -280,8 +286,10 @@ export function syncCatalogue(): Promise<boolean> {
         for (const operation of operations) await pushOperation(key, operation);
       }
       await db.settings.update("singleton", { catalogueLastSyncedAt: Date.now(), catalogueSyncError: null });
+      console.info(`[catalogue-sync] completed in ${Math.round(performance.now() - started)} ms`);
       return true;
     } catch (error) {
+      console.warn("[catalogue-sync] failed", error);
       await db.settings.update("singleton", { catalogueSyncError: error instanceof Error ? error.message : String(error) });
       throw error;
     }
@@ -290,8 +298,16 @@ export function syncCatalogue(): Promise<boolean> {
 }
 
 export async function saveCatalogueShopKey(key: string): Promise<boolean> {
-  await db.settings.update("singleton", { catalogueShopKey: key.trim(), catalogueSyncError: null });
+  await db.settings.update("singleton", { catalogueShopKey: key.trim(), catalogueDemoToken: "", catalogueSyncError: null });
   if (!key.trim()) return false;
+  return syncCatalogue();
+}
+
+export async function saveDemoCatalogueSession(username: string, token: string): Promise<boolean> {
+  await db.settings.update("singleton", {
+    catalogueUsername: username.trim(), catalogueDemoToken: token.trim(), catalogueShopKey: "", catalogueSyncError: null,
+  });
+  if (!token.trim()) return false;
   return syncCatalogue();
 }
 

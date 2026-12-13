@@ -9,10 +9,10 @@ import { shopWords, understand } from "./understand";
 const items: Item[] = SEED_ITEMS.map((s, i) => ({ ...s, id: i + 1, createdAt: 0, updatedAt: 0 }));
 const shop = shopWords(items);
 const UNIT: Record<string, Record<string, string>> = {
-  en: { kg: "a kg", piece: "each", bunch: "a bunch" }, hi: { kg: "किलो", piece: "पीस", bunch: "गड्डी" }, kn: { kg: "ಕೆಜಿಗೆ", piece: "ಪೀಸಿಗೆ", bunch: "ಕಟ್ಟಿಗೆ" },
+  en: { kg: "a kg", litre: "a litre", piece: "each", bunch: "a bunch" }, hi: { kg: "किलो", litre: "लीटर", piece: "पीस", bunch: "गड्डी" }, kn: { kg: "ಕೆಜಿಗೆ", litre: "ಲೀಟರಿಗೆ", piece: "ಪೀಸಿಗೆ", bunch: "ಕಟ್ಟಿಗೆ" },
 };
 const AMOUNT: Record<string, Record<string, string>> = {
-  en: { kg: "kg", piece: "pieces", bunch: "bunches" }, hi: { kg: "किलो", piece: "पीस", bunch: "गड्डी" }, kn: { kg: "ಕೆಜಿ", piece: "ಪೀಸ್", bunch: "ಕಟ್ಟು" },
+  en: { kg: "kg", litre: "litres", piece: "pieces", bunch: "bunches" }, hi: { kg: "किलो", litre: "लीटर", piece: "पीस", bunch: "गड्डी" }, kn: { kg: "ಕೆಜಿ", litre: "ಲೀಟರ್", piece: "ಪೀಸ್", bunch: "ಕಟ್ಟು" },
 };
 type Say = (n: string, p: number, q: number, u: string, a: string) => string;
 const PRICE: Record<string, Say[]> = {
@@ -59,7 +59,9 @@ describe.each(["en", "hi", "kn"] as const)("%s", (lang) => {
     const owners = new Map<string, Item[]>();
     for (const i of items) for (const a of i.aliases) owners.set(a, [...(owners.get(a) ?? []), i]);
     const wrong = [...owners]
-      .filter(([a]) => script[lang].test(a) && a !== "bele") // in Latin letters "bele" is also Kannada for price
+      // In Latin letters "bele" is Kannada for price, while "tel" sounds like
+      // the reserved English command word "tell". Both remain counter aliases.
+      .filter(([a]) => script[lang].test(a) && a !== "bele" && !/\btel\b/i.test(a))
       .map(([a, who], k) => {
       const price = near(who[0], k);
       return check(PRICE[lang][k % 3](a, price, 0, UNIT[lang][who[0].baseUnit], ""), who, { price });

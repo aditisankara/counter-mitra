@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../../db/db";
 import type { BaseUnit, Item, OwnerLanguage } from "../../db/types";
 import { beginRequest, endRequest, note as diary } from "../../diary/diary";
-import EngineBadge, { type EngineKind } from "../../components/EngineBadge";
+import EngineBadge, { type EngineKind, type PlannerKind } from "../../components/EngineBadge";
 import Icon from "../../components/Icon";
 import { rupees } from "../../items/search";
 import { chooseEngine, hearOnDevice, makeAdapter, OnDeviceAdapter, SarvamAdapter, type RecognitionAdapter, type RecognitionController, type RecognitionResult } from "../../recognition";
@@ -22,7 +22,7 @@ import { localizedName } from "../../counter/resolve";
 import { addAlias, addItem, deleteItem, editItem, updatePrice } from "../ownerData";
 import { composeOwnerAnswer, planOwnerRequest } from "./api";
 import { fallbackAnswer, isGroundedAnswer, proposalText } from "./responses";
-import { routeOwnerRequest } from "./router";
+import { isProtectedOwnerCall, routeOwnerRequest } from "./router";
 import { executeOwnerTool } from "./tools";
 import type { OwnerAssistantTurn, OwnerToolCall, PendingOwnerMutation } from "./types";
 
@@ -40,6 +40,12 @@ const COPY: Record<OwnerLanguage, { title: string; capabilities: string; placeho
   kn: { title: "ಹೊಸ ಬೆಲೆ ಅಥವಾ ಹೊಸ ಸ್ಟಾಕ್ ಹೇಳಿ", capabilities: "“ಸಕ್ಕರೆ ಈಗ 48 ರೂಪಾಯಿ, ಇವತ್ತು 50 ಕೆಜಿ ಬಂತು”", placeholder: "ಸಕ್ಕರೆ 48 ರೂಪಾಯಿ, 50 ಕೆಜಿ ಬಂತು", mic: "ಒತ್ತಿ ಹಿಡಿದು ಬೆಲೆ, ಸ್ಟಾಕ್ ಅಥವಾ ಪ್ರಶ್ನೆ ಹೇಳಿ" },
 };
 const SOURCE: Record<string, string> = { local: "From your shop prices", live: "Live mandi rates", cached: "Saved mandi rates", demo: "Demo data" };
+const OWNER_CLOUD_CONSENT = "counter-mitra-owner-cloud-consent";
+
+function rememberedOwnerCloudConsent(): boolean {
+  try { return localStorage.getItem(OWNER_CLOUD_CONSENT) === "yes"; }
+  catch { return false; }
+}
 
 /** Show ISO dates the way people write them (spoken text is unchanged). */
 const readable = (text: string) => text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (iso) =>
@@ -76,6 +82,8 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   const [phase, setPhase] = useState<Phase>("loading");
   const [language, setLanguage] = useState<OwnerLanguage>("en");
   const [demoMode, setDemoMode] = useState(false);
+  const [cloudConsent, setCloudConsent] = useState(rememberedOwnerCloudConsent);
+  const [planner, setPlanner] = useState<PlannerKind | null>(null);
   const [input, setInput] = useState("");
   const [heard, setHeard] = useState("");
   const [answer, setAnswer] = useState("");
@@ -229,32 +237,73 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
   const ask = useCallback(async (raw: string, unsure = false) => {
     const transcript = raw.trim(); if (!transcript) return;
-    startedRef.current = Date.now(); setHeard(transcript); setInput(""); setPending(null); setDraft(null); setSaved(null); setSource(null); setSourceDate(null); setPhase("thinking");
+    startedRef.current = Date.now(); setHeard(transcript); setInput(""); setPending(null); setDraft(null); setSaved(null); setSource(null); setSourceDate(null); setPlanner(null); setPhase("thinking");
     const lang = languageOf(transcript, language);
     try {
       const stock = await answerStock(transcript, lang);
-      if (stock) { setMissing(null); show(stock, lang); setSource("local"); await audit(transcript, "stock", "answered", stock, "local"); return; }
-      if (await note(transcript, lang, unsure)) return;
+      if (stock) { setPlanner("rules"); setMissing(null); show(stock, lang); setSource("local"); await audit(transcript, "stock", "answered", stock, "local"); return; }
+      const words = wordsRef.current ?? shopWords(itemsRef.current);
+      const preview = understand(transcript, words, missing?.what ?? null);
+      // Every recognized price, stock/restock, or cost note stays local. This
+      // includes absolute and relative prices, mixed notes, and missing fields.
+      if (preview && await note(transcript, lang, unsure)) { setPlanner("rules"); return; }
     } catch (error) {
-      const text = `I couldn't save that. ${error instanceof Error ? error.message : String(error)}`;
+      console.warn("Owner note could not be saved", error);
+      const text = lang === "hi" ? "यह अभी सेव नहीं हो पाया। कोई बदलाव नहीं किया गया।"
+        : lang === "kn" ? "ಇದನ್ನು ಈಗ ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಯಾವುದೇ ಬದಲಾವಣೆ ಮಾಡಿಲ್ಲ."
+          : "I couldn't save that just now. No change was made.";
       setAnswer(text); setPhase("error"); await audit(transcript, "note", "error", text); return;
     }
     setMissing(null);
-    let call: OwnerToolCall | null = routeOwnerRequest(transcript, itemsRef.current);
-    // An item is named and nothing else was understood: its price is the likeliest question.
-    if (!call && itemsIn(transcript, wordsRef.current ?? shopWords(itemsRef.current)).length) {
-      call = { id: "price", name: "get_shop_price_at_date", arguments: { date: "today" } };
-    }
+    const deterministicCall = routeOwnerRequest(transcript, itemsRef.current);
+    let call: OwnerToolCall | null = null;
+    let recoveredWithRules = false;
+    let planToken = "";
     try {
-      if (!call) {
+      // All writes are selected by auditable rules, even when Smart help is on.
+      if (isProtectedOwnerCall(deterministicCall)) {
+        call = deterministicCall;
+        setPlanner("rules");
+        console.info("[owner-assistant] protected mutation selected by local rules", call?.name);
+      } else if (cloudConsent) {
         let plan;
-        try { plan = await planOwnerRequest(transcript, language, turnsRef.current, itemsRef.current); }
-        catch { const text = clarification[lang]; setAnswer(text); setPhase("answer"); speak(text, lang); await audit(transcript, null, "clarification", text); return; }
-        if (plan.kind !== "tool" || !plan.toolCall) {
-          const text = plan.text ?? "Please name the item and what you want to know.";
-          setAnswer(text); setPhase("answer"); speak(text); await audit(transcript, null, "clarification", text); return;
+        console.info("[owner-assistant] requesting an AI tool plan");
+        try { plan = await planOwnerRequest(transcript, lang, turnsRef.current, true); }
+        catch (error) { console.warn("[owner-assistant] AI planning failed; trying local rules", error); plan = null; }
+        planToken = plan?.planToken ?? "";
+        if (plan?.kind === "tool" && plan.toolCall && !isProtectedOwnerCall(plan.toolCall)) {
+          console.info("[owner-assistant] AI selected tool", plan.toolCall.name, Object.keys(plan.toolCall.arguments));
+          call = plan.toolCall;
+          setPlanner("ai");
+        } else {
+          // A missing/malformed cloud plan gets one safe chance through the
+          // deterministic router before we ask the owner to repeat it.
+          call = deterministicCall;
+          if (call) { recoveredWithRules = true; setPlanner("fallback"); }
+          else if (plan) {
+            // Clarification wording is deterministic; the model never speaks
+            // directly when it did not select a valid tool.
+            setPlanner("fallback");
+            const text = clarification[lang];
+            setAnswer(text); setPhase("answer"); speak(text, lang); await audit(transcript, null, "clarification", text); return;
+          } else setPlanner("fallback");
         }
-        call = plan.toolCall;
+      } else {
+        console.info("[owner-assistant] using local rules: Smart help is off");
+        call = deterministicCall;
+        setPlanner("rules");
+      }
+      // An item is named and nothing else was understood: its current price is
+      // the safest local fallback. It never invents a price.
+      if (!call && itemsIn(transcript, wordsRef.current ?? shopWords(itemsRef.current)).length) {
+        call = { id: "price", name: "get_shop_price_at_date", arguments: { date: "today" } };
+        recoveredWithRules = cloudConsent;
+        setPlanner(cloudConsent ? "fallback" : "rules");
+      }
+      if (!call) {
+        setPlanner(cloudConsent ? "fallback" : "rules");
+        const text = clarification[lang]; setAnswer(text); setPhase("answer"); speak(text, lang);
+        await audit(transcript, null, "clarification", text); return;
       }
       // "Rice" is several items: give every price instead of asking which.
       if (call.name === "get_shop_price_at_date" && call.arguments.date === "today") {
@@ -272,20 +321,30 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
         await audit(transcript, call.name, "proposed", text, executed.result.source, executed.result.sourceDate); return;
       }
       let text = fallbackAnswer(call, executed.result, lang);
-      if (executed.result.ok) {
+      // Successful facts and calculations always use deterministic rendering.
+      // The AI may personalize only unavailable-data explanations.
+      if (cloudConsent && !executed.result.ok && planToken) {
         try {
-          const composed = await composeOwnerAnswer(transcript, language, turnsRef.current, call, executed.result);
-          if (composed.answer.trim() && isGroundedAnswer(composed.answer, executed.result, transcript)) text = composed.answer.trim();
+          const composed = await composeOwnerAnswer(transcript, lang, call, executed.result, true, planToken);
+          if (composed.answer.trim() && isGroundedAnswer(composed.answer, executed.result, transcript)) {
+            // AI supplies only a warm lead-in. The exact limitation and recovery
+            // information always remain the deterministic local answer.
+            text = `${composed.answer.trim()} ${text}`;
+            if (recoveredWithRules) setPlanner("hybrid");
+          }
         } catch { /* deterministic answer remains available */ }
       }
       turnsRef.current = [...turnsRef.current, { question: transcript, answer: text, tool: call.name }].slice(-3);
       setAnswer(text); setPhase(executed.result.ok ? "answer" : "error"); speak(text, lang);
       await audit(transcript, call.name, executed.result.ok ? "answered" : "error", text, executed.result.source, executed.result.sourceDate);
     } catch (error) {
-      const text = `I couldn't complete that request. ${error instanceof Error ? error.message : String(error)}`;
+      console.warn("Owner assistant request failed", error);
+      const text = lang === "hi" ? "यह अनुरोध अभी पूरा नहीं हो पाया। कोई बदलाव नहीं किया गया। फिर से कोशिश करें।"
+        : lang === "kn" ? "ಈ ವಿನಂತಿಯನ್ನು ಈಗ ಪೂರ್ಣಗೊಳಿಸಲಾಗಲಿಲ್ಲ. ಯಾವುದೇ ಬದಲಾವಣೆ ಮಾಡಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+          : "I couldn't complete that request just now. No change was made. Please try again.";
       setAnswer(text); setPhase("error"); await audit(transcript, call?.name ?? null, "error", text);
     }
-  }, [answerStock, audit, language, note, show, speak]);
+  }, [answerStock, audit, cloudConsent, language, note, show, speak]);
 
   const undo = useCallback(async () => {
     if (!saved) return;
@@ -347,7 +406,17 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
   }, [ask, cancel, confirm, language, saved, undo, waiting]);
 
   const saveLanguage = async (next: OwnerLanguage) => { setLanguage(next); await db.settings.update("singleton", { ownerLanguage: next }); };
-  const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setSaved(null); setMissing(null); setDraft(null); setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPhase("idle"); };
+  const toggleCloudConsent = () => {
+    if (cloudConsent) {
+      try { localStorage.removeItem(OWNER_CLOUD_CONSENT); } catch { /* storage is optional */ }
+      setCloudConsent(false); return;
+    }
+    const agreed = window.confirm("Smart assistance sends your request and the tool result to the AI provider configured by the shop operator. Your catalogue stays on this phone. Turn it on?");
+    if (!agreed) return;
+    try { localStorage.setItem(OWNER_CLOUD_CONSENT, "yes"); } catch { /* session-only consent */ }
+    setCloudConsent(true);
+  };
+  const clear = () => { narratorRef.current?.cancel(); turnsRef.current = []; setSaved(null); setMissing(null); setDraft(null); setHeard(""); setAnswer(""); setSource(null); setSourceDate(null); setPlanner(null); setPhase("idle"); };
   const release = () => {
     if (!controllerRef.current) return;
     void stopVoice();
@@ -376,7 +445,7 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
 
   return (
     <section className={`hero${resting ? "" : " replied"}`} ref={heroRef} aria-label="Voice assistant">
-      <EngineBadge stt={stt} tts={state === "ok" ? tts : "device"} />
+      <EngineBadge stt={stt} tts={state === "ok" ? tts : "device"} planner={planner} />
       {state !== "ok" && <p className="hero-engine">{state === "offline" ? "No internet, using this phone" : "Sarvam is refusing: check its credit or key"}</p>}
       {!resting && (
         <div className="hero-reply" aria-live="polite">
@@ -448,6 +517,9 @@ export default function OwnerAssistant({ version, visible, onChange }: { version
           <select value={language} aria-label="Assistant language" onChange={(event) => { void saveLanguage(event.target.value as OwnerLanguage); onChange(); }}>
             {(Object.keys(labels) as OwnerLanguage[]).map((code) => <option key={code} value={code}>{labels[code]}</option>)}
           </select>
+          <button aria-pressed={cloudConsent} onClick={toggleCloudConsent} title="When on, unclear requests and tool results may be sent to the configured AI provider">
+            Smart help: {cloudConsent ? "on" : "off"}
+          </button>
           {!resting && phase !== "thinking" && <button onClick={clear}>Clear</button>}
         </div>
       )}

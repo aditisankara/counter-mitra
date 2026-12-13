@@ -28,4 +28,22 @@ describe("grounding", () => {
     expect(answer).toMatch(/incomplete|cannot calculate/i);
     expect(answer).not.toContain("NaN");
   });
+  it("preserves the original APMC quintal unit for latest prices", () => {
+    const call: OwnerToolCall = { id: "4", name: "get_latest_mandi_price", arguments: { itemQuery: "onion" } };
+    const answer = fallbackAnswer(call, {
+      ok: true, source: "live", sourceDate: "2026-12-12",
+      data: { item: "Onion", modalPerQuintal: 2400, unit: "quintal", conversionApplied: false },
+    });
+    expect(answer).toContain("₹2,400 per quintal");
+    expect(answer).not.toMatch(/per kg|₹24\b/i);
+  });
+  it("preserves the original APMC quintal unit in market comparisons", () => {
+    const call: OwnerToolCall = { id: "5", name: "compare_mandi_prices", arguments: { itemQuery: "onion" } };
+    const answer = fallbackAnswer(call, {
+      ok: true, source: "live", sourceDate: "2026-12-12",
+      data: { item: "Onion", unit: "quintal", conversionApplied: false, cheapest: { market: "A", district: "D", modalPerQuintal: 2400 } },
+    });
+    expect(answer).toContain("₹2,400 per quintal");
+    expect(answer).not.toMatch(/per kg|₹24\b/i);
+  });
 });

@@ -3,7 +3,7 @@ import { SEED_ITEMS } from "../../db/seed";
 import type { Item } from "../../db/types";
 import { NOT_NOTES, SENTENCES, type Expected } from "./sentences";
 import { stockQuestion } from "./ask";
-import { itemsIn, shopWords, understand } from "./understand";
+import { isRelativePriceRequest, itemsIn, shopWords, understand } from "./understand";
 
 const items: Item[] = SEED_ITEMS.map((s, i) => ({ ...s, id: i + 1, createdAt: 0, updatedAt: 0 }));
 const shop = shopWords(items);
@@ -23,6 +23,15 @@ describe.each(["en", "hi", "kn"] as const)("what owners say: %s", (lang) => {
 it.each(NOT_NOTES)("writes nothing down for: %s", (said) => {
   const u = understand(said, shop);
   expect([said, u?.notes ?? []]).toEqual([said, []]);
+});
+
+describe("LLM routing boundary", () => {
+  it.each(["Increase sugar by 2 rupees", "Reduce sugar by 3 rupees", "आलू का भाव 2 रुपये बढ़ाओ", "ಸಕ್ಕರೆ ಬೆಲೆ 2 ರೂಪಾಯಿ ಹೆಚ್ಚಿಸಿ"])("keeps relative arithmetic local: %s", (said) => {
+    expect(isRelativePriceRequest(said)).toBe(true);
+  });
+  it.each(["Set sugar to 48 rupees", "Sugar is now 48 rupees", "आलू का भाव 30 रुपये कर दो", "ಸಕ್ಕರೆ ಬೆಲೆ 48 ರೂಪಾಯಿ ಮಾಡಿ"])("allows absolute proposals through the planner: %s", (said) => {
+    expect(isRelativePriceRequest(said)).toBe(false);
+  });
 });
 
 describe("being careful", () => {

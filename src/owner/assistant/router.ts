@@ -11,6 +11,11 @@ function call(name: OwnerToolCall["name"], args: Record<string, unknown>): Owner
   return { id: id(), name, arguments: args };
 }
 
+/** Writes are always selected by local rules; the LLM planner is read-only. */
+export function isProtectedOwnerCall(value: OwnerToolCall | null | undefined): boolean {
+  return Boolean(value?.name.startsWith("propose_"));
+}
+
 /** The item named, by whole words. Several or none: the text itself, so the caller can ask. */
 function itemFrom(text: string, items: Item[]): string {
   const found = itemsIn(text, shopWords(items));

@@ -1,8 +1,8 @@
 import { db, getSettings } from "./db";
 import type { Item, PriceChange } from "./types";
 
-// 86 loose kirana items: things weighed or counted out, with no price printed on
-// them. Packaged goods (oil, ghee, milk) are left out on purpose.
+// 91 kirana items. Most are loose goods weighed or counted out; the five oils
+// are litre-priced inventory requested by the shop owner.
 //
 // Prices are ESTIMATES from online stores, December 2026. The owner must replace
 // them with the shop's own before real use.
@@ -67,6 +67,13 @@ export const SEED_ITEMS: SeedItem[] = [
   { name: "Ragi", aliases: ["रागी", "मंडुआ", "नाचनी", "ragi", "mandua", "nachni", "ರಾಗಿ", "finger millet"], baseUnit: "kg", pricePerUnit: 75, variantGroup: null },
   { name: "Jowar", aliases: ["ज्वार", "jowar", "jwar", "ಜೋಳ", "ಬಿಳಿ ಜೋಳ", "jola", "bili jola", "sorghum"], baseUnit: "kg", pricePerUnit: 73, variantGroup: null },
   { name: "Foxtail millet", aliases: ["कंगनी", "काकुन", "kangni", "kakun", "ನವಣೆ ಅಕ್ಕಿ", "ನವಣೆ", "navane", "navane akki", "navane millet"], baseUnit: "kg", pricePerUnit: 124, variantGroup: null },
+
+  // Oils
+  { name: "Mustard oil", aliases: ["सरसों का तेल", "सरसों तेल", "sarson ka tel", "sarson tel", "mustard oil", "ಎಣ್ಣೆ", "enne", "oil", "तेल", "tel"], baseUnit: "litre", pricePerUnit: 150, variantGroup: "oil" },
+  { name: "Sunflower oil", aliases: ["सूरजमुखी तेल", "surajmukhi tel", "sunflower oil", "ಸೂರ್ಯಕಾಂತಿ ಎಣ್ಣೆ", "suryakanti enne", "oil", "तेल", "tel", "ಎಣ್ಣೆ", "enne"], baseUnit: "litre", pricePerUnit: 145, variantGroup: "oil" },
+  { name: "Groundnut oil", aliases: ["मूंगफली तेल", "मूंगफली का तेल", "moongphali tel", "groundnut oil", "peanut oil", "ಕಡಲೆಕಾಯಿ ಎಣ್ಣೆ", "kadalekayi enne", "oil", "तेल", "tel", "ಎಣ್ಣೆ", "enne"], baseUnit: "litre", pricePerUnit: 180, variantGroup: "oil" },
+  { name: "Coconut oil", aliases: ["नारियल तेल", "नारियल का तेल", "nariyal tel", "coconut oil", "ತೆಂಗಿನ ಎಣ್ಣೆ", "tengina enne", "oil", "तेल", "tel", "ಎಣ್ಣೆ", "enne"], baseUnit: "litre", pricePerUnit: 220, variantGroup: "oil" },
+  { name: "Rice bran oil", aliases: ["राइस ब्रान तेल", "चावल की भूसी का तेल", "rice bran tel", "rice bran oil", "ಅಕ್ಕಿ ಹೊಟ್ಟು ಎಣ್ಣೆ", "akki hottu enne", "oil", "तेल", "tel", "ಎಣ್ಣೆ", "enne"], baseUnit: "litre", pricePerUnit: 155, variantGroup: "oil" },
 
   // Basics
   { name: "Sugar", aliases: ["चीनी", "शक्कर", "chini", "cheeni", "shakkar", "ಸಕ್ಕರೆ", "sakkare"], baseUnit: "kg", pricePerUnit: 43, variantGroup: null },
@@ -185,6 +192,31 @@ export async function addLaterNames(): Promise<void> {
       }
     });
     localStorage.setItem(LATER_KEY, LATER_VERSION);
+  } catch { /* next time */ }
+}
+
+const LATER_ITEMS_KEY = "later-items", LATER_ITEMS_VERSION = "1";
+const LATER_ITEMS = SEED_ITEMS.filter((item) => item.variantGroup === "oil");
+
+/** Add newly introduced catalogue items without replacing the owner's changes. */
+export async function addLaterItems(now = Date.now()): Promise<void> {
+  try {
+    if (localStorage.getItem(LATER_ITEMS_KEY) === LATER_ITEMS_VERSION) return;
+    await db.transaction("rw", db.items, db.priceHistory, async () => {
+      const existing = new Set((await db.items.toArray()).map((item) => item.name.toLowerCase()));
+      for (const item of LATER_ITEMS) {
+        if (existing.has(item.name.toLowerCase())) continue;
+        const id = (await db.items.add({ ...item, createdAt: now, updatedAt: now })) as number;
+        await db.priceHistory.add({
+          itemId: id,
+          oldPrice: null,
+          newPrice: item.pricePerUnit,
+          changedAt: now,
+          source: "seed",
+        });
+      }
+    });
+    localStorage.setItem(LATER_ITEMS_KEY, LATER_ITEMS_VERSION);
   } catch { /* next time */ }
 }
 

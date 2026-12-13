@@ -42,7 +42,7 @@ export function buildMarketCache(
   now: number,
   existingKeyDates: Set<string>,
 ): MarketCacheResult {
-  const latest = new Map<string, MandiMarketPrice>(); // `${key}|${market}` -> row
+  const latest = new Map<string, { commodity: string; market: string; district: string; date: string | null; sum: number; n: number; min: number | null; max: number | null }>();
   const byKeyDate = new Map<string, { commodity: string; sum: number; n: number; date: string }>();
 
   for (const r of markets) {
@@ -50,17 +50,20 @@ export function buildMarketCache(
     const key = keyForCommodity(r.commodity);
     if (!key) continue; // untracked commodity.
     const market = r.market || "(unknown)";
-    latest.set(`${key}|${market}`, {
-      commodity: key,
-      market,
-      district: r.district || "",
-      modal: r.modal,
-      min: r.min ?? null,
-      max: r.max ?? null,
-      date: r.date ?? feedDate ?? null,
-      fetchedAt: now,
-    });
     const date = r.date ?? feedDate;
+    const cacheKey = `${key}|${market}`;
+    const rowDate = date ?? null;
+    const current = latest.get(cacheKey);
+    // Keep the newest report for each market. If several varieties share that
+    // market and day, use their explicit average rather than API row order.
+    if (!current || (rowDate && (!current.date || rowDate > current.date))) {
+      latest.set(cacheKey, { commodity: key, market, district: r.district || "", date: rowDate, sum: r.modal, n: 1, min: r.min ?? null, max: r.max ?? null });
+    } else if (rowDate === current.date) {
+      current.sum += r.modal;
+      current.n += 1;
+      if (r.min != null) current.min = current.min == null ? r.min : Math.min(current.min, r.min);
+      if (r.max != null) current.max = current.max == null ? r.max : Math.max(current.max, r.max);
+    }
     if (date) {
       const dk = keyDate(key, date);
       const cur = byKeyDate.get(dk) ?? { commodity: key, sum: 0, n: 0, date };
@@ -81,5 +84,10 @@ export function buildMarketCache(
     });
   }
 
-  return { marketRows: [...latest.values()], points };
+  const marketRows: MandiMarketPrice[] = [...latest.values()].map((row) => ({
+    commodity: row.commodity, market: row.market, district: row.district,
+    modal: Math.round(row.sum / row.n), min: row.min, max: row.max,
+    date: row.date, fetchedAt: now,
+  }));
+  return { marketRows, points };
 }

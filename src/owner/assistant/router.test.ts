@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../db/types";
-import { routeOwnerRequest } from "./router";
+import { isProtectedOwnerCall, routeOwnerRequest } from "./router";
 
 const items: Item[] = [
   { id: 1, name: "Elaichi", aliases: ["cardamom"], baseUnit: "g", pricePerUnit: 3, createdAt: 1, updatedAt: 1 },
@@ -32,6 +32,11 @@ describe("owner request router", () => {
   });
   it("routes APMC area setup", () => expect(routeOwnerRequest("Set APMC state to Karnataka district Bangalore", items)).toMatchObject({ name: "propose_mandi_setup", arguments: { state: "Karnataka", district: "Bangalore" } }));
   it("routes APMC catalogue questions", () => expect(routeOwnerRequest("What all can I find in the APMC catalogue?", items)?.name).toBe("list_apmc_commodities"));
+  it("marks writes as protected while leaving analysis read-only", () => {
+    expect(isProtectedOwnerCall(routeOwnerRequest("Delete elaichi item", items))).toBe(true);
+    expect(isProtectedOwnerCall(routeOwnerRequest("Update elaichi price to 350 rupees per 100 grams", items))).toBe(true);
+    expect(isProtectedOwnerCall(routeOwnerRequest("What is the APMC trend for cardamom lately?", items))).toBe(false);
+  });
   it("routes Kannada APMC catalogue questions", () => expect(routeOwnerRequest("ಎಪಿಎಂಸಿಯಲ್ಲಿ ಏನೇನು ಸಿಗುತ್ತದೆ?", items)?.name).toBe("list_apmc_commodities"));
   it("routes Kannada yesterday questions", () => expect(routeOwnerRequest("ನಿನ್ನೆ ಏಲಕ್ಕಿ ಬೆಲೆ ಎಷ್ಟು?", items)?.name).toBe("get_shop_price_at_date"));
   it("routes a natural Hindi price edit", () => expect(routeOwnerRequest("आलू का भाव 30 रुपये किलो कर दो", items)).toMatchObject({ name: "propose_price_update", arguments: { itemQuery: "Potato", quotedPrice: 30, quotedQuantity: 1 } }));

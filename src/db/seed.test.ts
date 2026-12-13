@@ -21,8 +21,8 @@ const owners = new Map<string, string[]>();
 for (const it of items) for (const t of it.aliases) owners.set(t, [...(owners.get(t) ?? []), it.name]);
 
 describe("seed catalogue", () => {
-  it("has 86 uniquely named items with a price", () => {
-    expect(new Set(items.map((i) => i.name)).size).toBe(86);
+  it("has 91 uniquely named items with a price", () => {
+    expect(new Set(items.map((i) => i.name)).size).toBe(91);
     expect(items.every((i) => i.pricePerUnit > 0)).toBe(true);
   });
 
@@ -59,7 +59,7 @@ describe("everyday words", () => {
 
   it.each([
     ["chawal", 6], ["rice", 6], ["sona masoori", 3], ["rava", 4], ["suji", 4], ["dal", 5], ["poha", 2],
-    ["namak", 2], ["dhaniya", 3], ["lal mirch", 3], ["mirch", 4],
+    ["namak", 2], ["dhaniya", 3], ["lal mirch", 3], ["mirch", 4], ["oil", 5], ["tel", 5],
   ])("%s asks which of %i", (said, count) => {
     const r = ask(said);
     expect([r.outcome, r.names.length]).toEqual(["multiple", count]);
@@ -133,7 +133,7 @@ describe("asking in a full sentence", () => {
 
 describe("things the shop does not list", () => {
   it.each([
-    "oil", "tel", "तेल", "sunflower oil", "coconut oil", "mustard oil", "ghee", "doodh", "दूध", "milk", "dahi", "paneer", "butter",
+    "ghee", "doodh", "दूध", "milk", "dahi", "paneer", "butter",
     "soap", "sabun", "साबुन", "shampoo", "surf", "agarbatti", "maachis", "biscuit", "bread", "noodles", "ketchup", "pickle", "papad",
     "dalia", "bajra", "soya", "vermicelli", "hing", "kesar", "jaiphal", "javitri", "shahad", "honey", "soda", "vinegar",
     "gobhi", "गोभी", "bhindi", "भिंडी", "gajar", "palak", "baingan", "mooli", "carrot", "cabbage", "banana", "apple",

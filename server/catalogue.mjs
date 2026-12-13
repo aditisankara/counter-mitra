@@ -17,6 +17,15 @@ export function hashShopKey(key) {
   return createHash("sha256").update(key, "utf8").digest("hex");
 }
 
+/** Shared authentication for catalogue and owner-assistant APIs. */
+export async function authenticateShopKey(sql, key) {
+  if (!sql || typeof key !== "string" || !key) return null;
+  const [shop] = await sql`
+    select id, slug, name from shops where api_key_hash = ${hashShopKey(key)}
+  `;
+  return shop ?? null;
+}
+
 /** Parse `shop-one=secret-one,shop-two=secret-two` demo configuration. */
 export function parseDemoShopKeys(value = "") {
   if (!value.trim()) return [];
@@ -186,11 +195,9 @@ export function createCatalogueRouter({ sql }) {
 
   router.use(asyncRoute(async (req, _res, next) => {
     if (!sql) throw new ApiError(503, "database_unavailable", "Catalogue database is not configured");
-    const key = req.get("X-Shop-Key");
+    const key = req.demoShopKey || req.get("X-Shop-Key");
     if (!key) throw new ApiError(401, "shop_key_required", "X-Shop-Key is required");
-    const [shop] = await sql`
-      select id, slug, name from shops where api_key_hash = ${hashShopKey(key)}
-    `;
+    const shop = await authenticateShopKey(sql, key);
     if (!shop) throw new ApiError(401, "invalid_shop_key", "Shop key is invalid");
     req.shop = shop;
     next();

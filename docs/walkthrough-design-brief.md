@@ -78,14 +78,12 @@ designs push the simplification forward. Mapping of today's tabs → proposed pi
 > to fold it under Settings/Prices.
 
 ### The Alerts pillar (what to convey in one breath)
-The app reads **daily wholesale (APMC/mandi) prices** and turns them into four owner signals — all
+The app reads **daily wholesale (APMC/mandi) prices** and turns them into two owner signals — both
 **advisory, never auto-changing a price, never tracking stock**:
 1. **Bargaining number** — today's mandi rate per kg, so the owner doesn't overpay a supplier.
-2. **Cheapest nearby mandi** — where a commodity is cheaper right now.
-3. **Good time to buy** — wholesale is low vs recent weeks → stock up.
-4. **Price-moved nudge** — warns when wholesale shifted (±threshold) and the shop's retail price hasn't kept up.
+2. **Price-moved nudge** — warns when wholesale rose past the threshold and the shop's retail price hasn't kept up.
 
-(Features 1–3 are being built; the nudge exists. The tour copy can speak to all four as "your market alerts.")
+(The tour copy can speak to both as "your market alerts.")
 
 ### Steps
 
@@ -94,7 +92,7 @@ The app reads **daily wholesale (APMC/mandi) prices** and turns them into four o
 | 1 | Owner header / whole screen | "This is your private area — only you, with the PIN." | Next |
 | 2 | **Prices** pillar | "Your price list. The counter can only ever say these prices. Tap any item to change it." | Next |
 | 3 | (within Prices) the "missing/unheard" entry | "Words the counter heard but didn't know show up here — add them once and it learns your shop's names." | Next |
-| 4 | **Alerts** pillar | "Your market alerts: today's mandi rate so you don't overpay, where it's cheaper, when to stock up, and a warning when wholesale moves and your price hasn't." | Next |
+| 4 | **Alerts** pillar | "Your market alerts: today's mandi rate so you don't overpay, and a warning when wholesale rises but your price hasn't." | Next |
 | 5 | **Settings** pillar → reply-language control | "Pick the language the counter speaks back in. This is the heart of it — your shop, your tongue." | Next |
 | 6 | (within Settings) backup/restore | "Back up your list here, or move it to a new phone." | Next |
 | 7 | Lock button | "Lock when you step away. Prices stay safe." | Done → sets `ownerTourSeenAt` |

@@ -14,17 +14,12 @@ const positive = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v)
 
 /** `records` is the average per commodity; `markets` keeps one row per market. */
 export function shapeFeed(rows) {
-  const sums = new Map();
   const markets = [];
   let date = null;
   for (const r of rows) {
     const commodity = String(r.commodity ?? "").trim();
     const modal = positive(r.modal_price);
     if (!commodity || modal === null) continue;
-    const cur = sums.get(commodity) ?? { total: 0, n: 0 };
-    cur.total += modal;
-    cur.n += 1;
-    sums.set(commodity, cur);
     const day = isoDate(r.arrival_date);
     markets.push({
       market: String(r.market ?? "").trim(),
@@ -38,7 +33,25 @@ export function shapeFeed(rows) {
     });
     if (day && (!date || day > date)) date = day;
   }
-  const records = [...sums].map(([commodity, { total, n }]) => ({ commodity, modalPrice: Math.round(total / n) }));
+  // A commodity's summary must represent one observation date. Averaging the
+  // whole API page can otherwise blend old and new prices without disclosure.
+  const byCommodity = new Map();
+  for (const row of markets) {
+    const list = byCommodity.get(row.commodity) ?? [];
+    list.push(row);
+    byCommodity.set(row.commodity, list);
+  }
+  const records = [...byCommodity].map(([commodity, commodityRows]) => {
+    const latestDate = commodityRows.reduce((latest, row) => row.date && (!latest || row.date > latest) ? row.date : latest, null);
+    const currentRows = latestDate ? commodityRows.filter((row) => row.date === latestDate) : commodityRows;
+    return {
+      commodity,
+      modalPrice: Math.round(currentRows.reduce((sum, row) => sum + row.modal, 0) / currentRows.length),
+      date: latestDate,
+      observationCount: currentRows.length,
+      basis: "latest-date area average",
+    };
+  });
   return { date, records, markets, count: rows.length };
 }
 

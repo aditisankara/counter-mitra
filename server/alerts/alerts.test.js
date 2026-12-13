@@ -39,6 +39,14 @@ describe("the feed", () => {
   it("knows 2 December is after 30 November", () => {
     expect(shapeFeed([row("A", "Onion", 1000, "30/11/2026"), row("A", "Onion", 1100, "02/12/2026")]).date).toBe("2026-12-02");
   });
+  it("summarises only a commodity's latest date and exposes the basis", () => {
+    const feed = shapeFeed([
+      row("A", "Onion", 1000, "01/12/2026"),
+      row("A", "Onion", 2000, "02/12/2026"),
+      row("B", "Onion", 2400, "02/12/2026"),
+    ]);
+    expect(feed.records[0]).toMatchObject({ commodity: "Onion", modalPrice: 2200, date: "2026-12-02", observationCount: 2, basis: "latest-date area average" });
+  });
 });
 
 describe("the daily check", () => {

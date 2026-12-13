@@ -107,12 +107,14 @@ export type PendingOwnerMutation =
 
 export interface OwnerPlanResponse {
   kind: "tool" | "clarification" | "unsupported";
+  planToken?: string;
   toolCall?: OwnerToolCall;
   text?: string;
 }
 
 export interface OwnerAnswerResponse {
   answer: string;
+  recoveryCode?: "configure_mandi" | "choose_item" | "check_catalogue" | "wait_for_data" | "try_later";
 }
 
 export interface OwnerAssistantRequestContext {

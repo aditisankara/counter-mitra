@@ -1,5 +1,5 @@
 import { db, getSettings } from "../../db/db";
-import type { BaseUnit, Item } from "../../db/types";
+import type { BaseUnit, Item, MandiMarketPrice } from "../../db/types";
 import { universalPack } from "../../lang";
 import { COMMODITY_BY_ITEM, commodityForItem } from "../../mandi/commodities";
 import {
@@ -21,6 +21,13 @@ import type {
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_CACHE_AGE = 7 * DAY;
 const VALID_UNITS = new Set<CanonicalUnit>(["kg", "g", "litre", "ml", "piece", "dozen", "bunch"]);
+
+/** Use one refresh cohort, so a live comparison cannot mix in stale markets. */
+export function freshestMarketRows(rows: MandiMarketPrice[]): MandiMarketPrice[] {
+  if (!rows.length) return [];
+  const freshestFetch = Math.max(...rows.map((row) => row.fetchedAt));
+  return rows.filter((row) => row.fetchedAt === freshestFetch);
+}
 
 function textArg(args: Record<string, unknown>, key: string): string {
   return typeof args[key] === "string" ? String(args[key]).trim() : "";
@@ -304,7 +311,7 @@ export async function executeOwnerTool(
     const fetchedAt = usableCached?.fetchedAt ?? latestPoint?.fetchedAt ?? 0;
     const source = dataSource(fetchedAt, demoMode);
     if (source === "none") return { result: fail(`No recent APMC price is available for ${item.name}.`) };
-    return { result: { ok: true, source, sourceDate: usableCached?.date ?? latestPoint?.date ?? null, data: { item: item.name, commodity: mapping.key, modalPerQuintal: modal, modalPerKg: modal! / 100 } } };
+    return { result: { ok: true, source, sourceDate: usableCached?.date ?? latestPoint?.date ?? null, data: { item: item.name, commodity: mapping.key, modalPerQuintal: modal, unit: "quintal", conversionApplied: false, basis: "latest-date area average" } } };
   }
 
   if (call.name === "analyze_mandi_price_history") {
@@ -313,23 +320,27 @@ export async function executeOwnerTool(
     const rows = (await db.mandiPriceHistory.where("commodity").equals(mapping.key).sortBy("date"))
       .filter((row) => row.date >= since && (demoMode ? row.source === "demo" : row.source !== "demo"));
     const validRows = rows.filter((row) => Number.isFinite(row.modal) && row.modal > 0);
-    const points = validRows.map((row) => ({ date: row.date, value: row.modal / 100 }));
+    // APMC publishes wholesale prices per quintal. Preserve that scale even if
+    // the owner asks for kg or a custom quantity; converting can misrepresent a
+    // wholesale purchasing decision.
+    const points = validRows.map((row) => ({ date: row.date, value: row.modal }));
     const stats = describeSeries(points);
     if (!stats || stats.observations < 2) return { result: fail(`There are not enough APMC observations to describe a trend for ${item.name}.`) };
     const source = dataSource(validRows[validRows.length - 1]?.fetchedAt ?? 0, demoMode);
     if (source === "none") return { result: fail(`The APMC history for ${item.name} is too old to use.`) };
-    return { result: { ok: true, source, sourceDate: stats.latestDate, data: { item: item.name, commodity: mapping.key, unit: "kg", periodDays: days, stats, points } } };
+    return { result: { ok: true, source, sourceDate: stats.latestDate, data: { item: item.name, commodity: mapping.key, unit: "quintal", conversionApplied: false, periodDays: days, stats, points } } };
   }
 
   if (call.name === "compare_mandi_prices") {
-    const rows = (await db.mandiMarketPrices.where("commodity").equals(mapping.key).toArray())
+    const validRows = (await db.mandiMarketPrices.where("commodity").equals(mapping.key).toArray())
       .filter((row) => Number.isFinite(row.modal) && row.modal > 0 && row.market.trim());
+    const rows = freshestMarketRows(validRows);
     if (!rows.length) return { result: fail(`No per-market comparison is available for ${item.name}.`) };
     const sorted = [...rows].sort((a, b) => a.modal - b.modal);
     const latest = Math.max(...rows.map((row) => row.fetchedAt));
     const source = dataSource(latest, demoMode);
     if (source === "none") return { result: fail(`The market comparison for ${item.name} is too old to use.`) };
-    return { result: { ok: true, source, sourceDate: sorted[0].date, data: { item: item.name, cheapest: { market: sorted[0].market, district: sorted[0].district, modalPerKg: sorted[0].modal / 100 }, markets: sorted.slice(0, 8).map((row) => ({ market: row.market, district: row.district, modalPerKg: row.modal / 100, date: row.date })) } } };
+    return { result: { ok: true, source, sourceDate: sorted[0].date, data: { item: item.name, unit: "quintal", conversionApplied: false, basis: "each market's latest report; same-day varieties averaged", cheapest: { market: sorted[0].market, district: sorted[0].district, modalPerQuintal: sorted[0].modal, date: sorted[0].date }, markets: sorted.slice(0, 8).map((row) => ({ market: row.market, district: row.district, modalPerQuintal: row.modal, date: row.date })) } } };
   }
 
   if (call.name === "assess_buying_price") {

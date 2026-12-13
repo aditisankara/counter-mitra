@@ -5,6 +5,8 @@
 // values — only how much the wholesale rate has moved since the owner last set
 // the retail price (the "baseline"). Flag-only: we suggest a review, never a price.
 
+import type { Item } from "../db/types";
+
 export interface Baseline {
   /** Canonical commodity key (see commodities.ts). */
   commodity: string;
@@ -41,6 +43,8 @@ export interface Nudge {
   /** From the server's check only: the price with the same rise, and whose rate it is. */
   suggested?: number;
   market?: string;
+  /** A labelled local-only demo alert; never derived from or written to live data. */
+  simulated?: boolean;
 }
 
 /** Percentage change from baseline to current. Positive = risen. */
@@ -82,6 +86,30 @@ export function collectNudges(cands: NudgeCandidate[], thresholdPct: number): Nu
     .map((c) => toNudge(c, thresholdPct))
     .filter((n): n is Nudge => n !== null)
     .sort((a, b) => b.pctUp - a.pctUp);
+}
+
+/**
+ * A local-only alert for the hackathon walkthrough. It is deliberately marked
+ * simulated and never creates mandi cache/history rows or masquerades as live data.
+ */
+export function makeSimulatedPriceAlert(
+  items: Pick<Item, "id" | "name" | "pricePerUnit">[],
+  now = Date.now(),
+): Nudge | null {
+  const onion = items.find((item) => item.id != null && item.name.toLocaleLowerCase() === "onion");
+  if (!onion?.id) return null;
+  const date = (value: number) => new Date(value).toISOString().slice(0, 10);
+  return {
+    itemId: onion.id,
+    itemName: onion.name,
+    retailPrice: onion.pricePerUnit,
+    pctUp: 18,
+    baselineDate: date(now - 7 * 24 * 60 * 60 * 1000),
+    currentDate: date(now),
+    suggested: Math.round(onion.pricePerUnit * 1.18),
+    market: "Karnataka APMC",
+    simulated: true,
+  };
 }
 
 /** Human-readable nudge line for Owner mode. */

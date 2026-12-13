@@ -285,6 +285,10 @@ export interface Settings {
   ownerDemoMode?: boolean;
   /** Demo catalogue API credential, stored only on this device. Empty disables cloud sync. */
   catalogueShopKey?: string;
+  /** Display identity entered on the demo connection screen; not authenticated. */
+  catalogueUsername?: string;
+  /** Signed hackathon demo session; authorizes the server without exposing its shop key. */
+  catalogueDemoToken?: string;
   catalogueLastSyncedAt?: number;
   catalogueSyncError?: string | null;
   /** Mandi nudge: the owner's state (as Agmarknet spells it). Empty = feature off. */
@@ -299,6 +303,8 @@ export interface Settings {
   mandiCompareDistricts?: string[];
   /** Mandi nudge: last successful fetch (epoch ms); drives the 24h fetch guard. */
   mandiLastFetchAt?: number;
+  /** Hides the clearly-labelled demo price-rise alert after the owner dismisses it. */
+  simulatedPriceAlertDismissedAt?: number;
   /** Language picked in the walk-through. Unset = never picked. Does not change reply languages. */
   tourLanguage?: "en" | "hi" | "kn";
   /** Counter walk-through: when the helper tour was last completed/skipped (epoch ms). Unset = never shown. */

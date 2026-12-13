@@ -28,7 +28,7 @@ describe("buildMarketCache — market rows", () => {
     expect(marketRows.every((r) => r.fetchedAt === 1000)).toBe(true);
   });
 
-  it("keeps only the last row for a repeated (key, market)", () => {
+  it("averages same-day varieties instead of depending on API row order", () => {
     const { marketRows } = buildMarketCache(
       [
         row({ commodity: "Onion", market: "KR Market", modal: 2000 }),
@@ -39,7 +39,19 @@ describe("buildMarketCache — market rows", () => {
       new Set(),
     );
     expect(marketRows).toHaveLength(1);
-    expect(marketRows[0].modal).toBe(2500);
+    expect(marketRows[0].modal).toBe(2250);
+  });
+
+  it("keeps the newest dated report for each market", () => {
+    const { marketRows } = buildMarketCache(
+      [
+        row({ commodity: "Onion", market: "KR Market", modal: 2500, date: "2026-12-10" }),
+        row({ commodity: "Onion", market: "KR Market", modal: 2100, date: "2026-12-09" }),
+        row({ commodity: "Onion", market: "KR Market", modal: 2700, date: "2026-12-11" }),
+      ],
+      "2026-12-11", 1, new Set(),
+    );
+    expect(marketRows[0]).toMatchObject({ modal: 2700, date: "2026-12-11" });
   });
 
   it("drops untracked commodities and non-positive modals", () => {

@@ -52,8 +52,7 @@ export class CounterMitraDB extends Dexie {
       mandiPrices: "commodity, fetchedAt",
       mandiBaselines: "itemId, commodity, anchoredAt",
     });
-    // v3 adds the per-market cache + the accumulated daily history that the three
-    // owner features (bargaining number, cheapest mandi, good-time-to-buy) read.
+    // v3 adds the per-market cache + accumulated daily history.
     // Additive; existing stores and data are untouched.
     this.version(3).stores({
       // One latest row per (commodity, market) — compound unique primary key.
@@ -84,12 +83,22 @@ export const DEFAULT_SETTINGS: Settings = {
   ownerLockMs: 5 * 60 * 1000,
   replyLanguage: "auto",
   ownerDemoMode: false,
+  mandiState: "Karnataka",
   schemaVersion: 1,
 };
 
 export async function getSettings(): Promise<Settings> {
   const existing = await db.settings.get("singleton");
-  if (existing) return existing;
+  if (existing) {
+    // Preserve an explicitly cleared state, but migrate older installs where the
+    // field did not exist so the mandi view is useful on first open.
+    if (existing.mandiState === undefined) {
+      const migrated = { ...existing, mandiState: "Karnataka" };
+      await db.settings.put(migrated);
+      return migrated;
+    }
+    return existing;
+  }
   await db.settings.put(DEFAULT_SETTINGS);
   return DEFAULT_SETTINGS;
 }
