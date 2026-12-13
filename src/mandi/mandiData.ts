@@ -2,6 +2,7 @@
 // counter (helper) never touches this. Everything degrades silently: no key, no
 // network, or no configured area => no cache update and no nudges.
 
+import { paidHeaders } from "../speech/engines";
 import { dismissAlert, serverNudges } from "../alerts/alerts";
 import { db, getSettings } from "../db/db";
 import type { Item, MandiBaseline, MandiPrice } from "../db/types";
@@ -45,7 +46,7 @@ export async function fetchMandiFeed(
   try {
     const res = await fetch("/api/mandi", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: paidHeaders(),
       body: JSON.stringify({ state, district: district || undefined }),
     });
     if (!res.ok) return null; // 503 no_key, upstream error, etc. — skip silently.
