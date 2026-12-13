@@ -18,11 +18,12 @@ import MandiNudges from "./sections/MandiNudges";
 import MissingItems from "./sections/MissingItems";
 import PriceAlerts from "./sections/PriceAlerts";
 import Stock from "./sections/Stock";
+import UncheckedPrices from "./sections/UncheckedPrices";
 import PriceHistory from "./sections/PriceHistory";
 
 type Page =
-  | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" | "alerts" | "stock" }
-  | { name: "item"; id: number; from: "home" | "review" };
+  | { name: "home" | "review" | "missing" | "add" | "settings" | "backup" | "history" | "pin" | "alerts" | "stock" | "unchecked" }
+  | { name: "item"; id: number; from: "home" | "review" | "unchecked" };
 
 const HOME: Page = { name: "home" };
 
@@ -44,6 +45,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
   const [reviewCount, setReviewCount] = useState(0);
   const [missingCount, setMissingCount] = useState(0);
   const homeScroll = useRef(0);
+  const unchecked = items?.filter((i) => i.confirmed === false).length ?? 0;
   const tour = useTour({ steps: ownerTour, seenKey: "ownerTourSeenAt", autoStart: true });
 
   const changed = useCallback(() => { touch(); setVersion((v) => v + 1); }, [touch]);
@@ -99,6 +101,7 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
 
         <main className="owner-body">
           <nav className="rows" data-tour="alerts">
+            {unchecked > 0 && <Row title="Prices not checked" count={unchecked} onClick={() => go({ name: "unchecked" })} />}
             <Row title="Prices to review" count={reviewCount} onClick={() => go({ name: "review" })} />
             <Row title="Stock that came in" onClick={() => go({ name: "stock" })} />
             <Row title="Asked for, not on your list" count={missingCount} onClick={() => go({ name: "missing" })} />
@@ -116,6 +119,11 @@ export default function OwnerDashboard({ lock, exit, touch, changePin }: {
       {page.name === "review" && (
         <Sub title="Prices to review" onBack={toHome}>
           <MandiNudges onChange={changed} onReviewPrice={(id) => go({ name: "item", id, from: "review" })} />
+        </Sub>
+      )}
+      {page.name === "unchecked" && (
+        <Sub title="Prices not checked" onBack={toHome}>
+          <UncheckedPrices onChange={changed} onPick={(id) => go({ name: "item", id, from: "unchecked" })} />
         </Sub>
       )}
       {page.name === "stock" && <Sub title="Stock that came in" onBack={toHome}><Stock onChange={changed} /></Sub>}
@@ -152,7 +160,7 @@ function Sub({ title, onBack, children }: { title: string; onBack: () => void; c
 
 function Row({ title, count = 0, onClick }: { title: string; count?: number; onClick: () => void }) {
   return (
-    <button className="row" onClick={onClick}>
+    <button className="row" data-testid={`owner-row-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`} onClick={onClick}>
       <span>{title}</span>
       {count > 0 && <b>{count}</b>}
       <Icon name="next" />

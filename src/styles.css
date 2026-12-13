@@ -90,6 +90,21 @@ button.danger, .text-btn { color: var(--accent); }
 .d-item.warn { color: var(--accent); }
 .d-price { font-size: clamp(64px, 22vw, 92px); font-weight: 750; line-height: 1.04; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .d-note { font-size: 20px; color: var(--muted); margin-top: 4px; }
+/* A starter estimate the owner has not checked: dashed, "?", and said so. Never colour alone. */
+.d-price.unchecked { color: var(--muted); text-decoration: underline dashed 3px; text-underline-offset: 12px; }
+.d-unchecked {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 5px 14px 5px 6px;
+  border: 1.5px dashed var(--accent); border-radius: 999px; color: var(--accent); font-size: 18px; font-weight: 600;
+}
+.d-unchecked b, .item-price.unchecked b, .unchecked-box b {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); font-size: 15px; font-weight: 750; flex: none;
+}
+.item-price.unchecked { color: var(--muted); text-decoration: underline dashed 2px; text-underline-offset: 5px; }
+.item-price.unchecked b { margin-left: 6px; vertical-align: 2px; width: 20px; height: 20px; font-size: 13px; }
+.item-name .item-unchecked { color: var(--accent); }
+.unchecked-box { border: 1.5px dashed var(--accent); border-radius: 14px; padding: 12px; margin: 14px 0; }
+.unchecked-box p { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; }
 .mic-zone { flex: 1; display: grid; place-items: center; padding: 18px 0; }
 .counter-foot { display: flex; justify-content: space-around; }
 .counter-foot button, .counter-foot a {

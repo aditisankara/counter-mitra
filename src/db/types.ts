@@ -25,6 +25,12 @@ export interface Item {
   /** When the price was last set. Epoch ms. */
   updatedAt: number;
   createdAt: number;
+  /**
+   * False while the price is still the starter estimate the app shipped with,
+   * until the owner sets or accepts it. Shown and said as "not checked".
+   * Missing means the owner's own price.
+   */
+  confirmed?: boolean;
 }
 
 /** One entry in an item's price-change history. Never deleted on price edits. */
@@ -279,4 +285,9 @@ export interface Settings {
   ownerTourSeenAt?: number;
   /** Rupee value shown is rounded to nearest rupee for speech + display. */
   schemaVersion: number;
+  /**
+   * When this phone first got a price list. Once set, an empty list is never
+   * filled with starter estimates again on its own.
+   */
+  listStartedAt?: number;
 }

@@ -13,6 +13,8 @@ import type {
   Restock,
   Settings,
 } from "./types";
+import { isOwnerPrice } from "./confirmed";
+import { SEED_ITEMS } from "./seed";
 
 /**
  * One local database per phone. No login, no sync.
@@ -64,6 +66,23 @@ export class CounterMitraDB extends Dexie {
     });
     // v5 adds the owner's notes of stock coming in.
     this.version(5).stores({ restocks: "++id, itemId, at" });
+    // v6 marks which prices are still starter estimates. No index changes.
+    // Prices the owner set stay confirmed; nothing is deleted or repriced.
+    this.version(6).stores({}).upgrade(async (tx) => {
+      const history = await tx.table<PriceChange, number>("priceHistory").toArray();
+      const estimates = new Map(SEED_ITEMS.map((s) => [s.name, s.pricePerUnit]));
+      let count = 0;
+      await tx.table<Item, number>("items").toCollection().modify((item) => {
+        item.confirmed = isOwnerPrice(item, history, (name) => estimates.get(name));
+        count++;
+      });
+      // A phone that is already set up never gets the starter list back on its own.
+      const settings = tx.table<Settings, string>("settings");
+      const s = await settings.get("singleton");
+      if (count > 0 || s?.ownerPinHash) {
+        await settings.put({ ...DEFAULT_SETTINGS, ...s, listStartedAt: s?.listStartedAt ?? Date.now() });
+      }
+    });
   }
 }
 

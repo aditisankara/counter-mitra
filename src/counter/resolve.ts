@@ -23,6 +23,11 @@ export interface Resolved {
   phrase: string;
   /** Item name in the reply language (its native-script alias), else item.name. */
   displayName?: string;
+  /**
+   * Set when the price is still a starter estimate the owner has not checked:
+   * shown under the price and said after it, every time.
+   */
+  unchecked?: string;
 }
 
 // Unicode block per language, used to pick an item's native-script alias.
@@ -127,6 +132,7 @@ export function resolveForItem(
   return {
     outcome, item, displayName: name, candidates: [], priceRupees: price,
     quantityInBase: quantityInBase ?? null, quantityLabel, phrase,
+    ...(item.confirmed === false ? { unchecked: pack.phrases.unchecked } : {}),
   };
 }
 

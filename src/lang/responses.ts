@@ -15,6 +15,8 @@ const HINDI_PHRASES: LangPhrases = {
   chooseVariant: "कौन सा?",
   confirmUpdate: "{item} अब {price} रुपये। सही?",
   updateDone: "हो गया। {item} बदल गया।",
+  // VERIFY: new line, needs a native speaker's check and a recording.
+  unchecked: "मालिक ने यह दाम नहीं देखा।", // "The owner has not checked this price."
 };
 
 export interface ResponseLocale {

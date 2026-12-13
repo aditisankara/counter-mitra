@@ -1,4 +1,6 @@
+import { isOwnerPrice } from "../db/confirmed";
 import { db } from "../db/db";
+import { SEED_ITEMS } from "../db/seed";
 import type { BaseUnit, Item, PriceChange, Restock } from "../db/types";
 
 const BASE_UNITS: BaseUnit[] = ["kg", "g", "litre", "piece", "bunch"];
@@ -54,6 +56,7 @@ export function validateItem(x: unknown): Item {
     variantGroup: typeof o.variantGroup === "string" ? o.variantGroup : null,
     createdAt: typeof o.createdAt === "number" ? o.createdAt : now,
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : now,
+    ...(typeof o.confirmed === "boolean" ? { confirmed: o.confirmed } : {}),
   };
 }
 
@@ -100,10 +103,13 @@ export function parseImport(text: string): {
   if (!data || data.app !== "counter-mitra" || !Array.isArray(data.items)) {
     throw new Error("Not a Counter Mitra export file");
   }
-  const items = data.items.map(validateItem);
   const priceHistory = Array.isArray(data.priceHistory)
     ? data.priceHistory.map(validatePriceChange)
     : [];
+  // Backups from before prices were marked: work it out the same way an upgrade does.
+  const estimates = new Map(SEED_ITEMS.map((s) => [s.name, s.pricePerUnit]));
+  const items = data.items.map(validateItem).map((item) =>
+    item.confirmed !== undefined ? item : { ...item, confirmed: isOwnerPrice(item, priceHistory, (n) => estimates.get(n)) });
   const restocks = Array.isArray(data.restocks) ? data.restocks.map(validateRestock) : [];
   return { items, priceHistory, restocks };
 }
@@ -135,9 +141,27 @@ export async function updatePrice(
   await db.transaction("rw", db.items, db.priceHistory, async () => {
     const item = await db.items.get(itemId);
     if (!item) return;
-    if (item.pricePerUnit === newPrice) return; // no change, no history noise
+    if (item.pricePerUnit === newPrice) {
+      // Same price, no history noise. Saying it still makes it the owner's.
+      if (item.confirmed === false) await db.items.update(itemId, { confirmed: true });
+      return;
+    }
     await db.priceHistory.add(priceChangeEntry(item, newPrice, source, now));
-    await db.items.update(itemId, { pricePerUnit: newPrice, updatedAt: now });
+    await db.items.update(itemId, { pricePerUnit: newPrice, confirmed: true, updatedAt: now });
+  });
+}
+
+/** The owner accepts these prices as they are. Prices do not change. */
+export async function acceptPrices(ids: number[]): Promise<number> {
+  return db.transaction("rw", db.items, async () => {
+    let accepted = 0;
+    for (const id of ids) {
+      const item = await db.items.get(id);
+      if (item?.confirmed !== false) continue;
+      await db.items.update(id, { confirmed: true });
+      accepted++;
+    }
+    return accepted;
   });
 }
 
@@ -154,6 +178,7 @@ export async function addItem(data: {
     const id = (await db.items.add({
       ...data,
       variantGroup: data.variantGroup ?? null,
+      confirmed: true,
       createdAt: now,
       updatedAt: now,
     })) as number;
@@ -176,7 +201,7 @@ export async function editItem(
     if (patch.pricePerUnit != null && patch.pricePerUnit !== item.pricePerUnit) {
       await db.priceHistory.add(priceChangeEntry(item, patch.pricePerUnit, "owner-typed", now));
     }
-    await db.items.update(id, { ...patch, updatedAt: now });
+    await db.items.update(id, { ...patch, ...(patch.pricePerUnit != null ? { confirmed: true } : {}), updatedAt: now });
   });
 }
 
@@ -259,6 +284,7 @@ export async function importBundle(
           baseUnit: incoming.baseUnit,
           pricePerUnit: incoming.pricePerUnit,
           variantGroup: incoming.variantGroup ?? null,
+          confirmed: incoming.confirmed ?? true,
           updatedAt: now,
         });
         updated++;

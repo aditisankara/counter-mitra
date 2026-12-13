@@ -46,4 +46,9 @@ export const sounds = {
   multiple: () => beep(560, 120, "triangle"),
   unknown: () => beep(200, 240, "square"),
   silence: () => beep(330, 160, "triangle"),
+  /** A price the owner has not checked: two falling notes, unlike any other sound. */
+  unchecked: () => {
+    beep(620, 130, "triangle");
+    window.setTimeout(() => beep(410, 220, "triangle"), 160);
+  },
 };

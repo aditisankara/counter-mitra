@@ -15,7 +15,7 @@ export interface Saved {
   stock?: number;
   cost?: number;
   daysAgo: number;
-  undo: { updatedAt: number; historyId?: number; restockId?: number };
+  undo: { updatedAt: number; historyId?: number; restockId?: number; confirmed?: boolean };
 }
 
 /** Write everything down together, or nothing. */
@@ -29,9 +29,12 @@ export async function saveNotes(notes: Note[], said: string, now = Date.now()): 
       if (n.price !== undefined) {
         saved.oldPrice = item.pricePerUnit;
         saved.newPrice = n.price;
+        saved.undo.confirmed = item.confirmed;
         if (n.price !== item.pricePerUnit) {
           saved.undo.historyId = (await db.priceHistory.add(priceChangeEntry(item, n.price, "owner-voice", now))) as number;
-          await db.items.update(item.id as number, { pricePerUnit: n.price, updatedAt: now });
+          await db.items.update(item.id as number, { pricePerUnit: n.price, confirmed: true, updatedAt: now });
+        } else if (item.confirmed === false) {
+          await db.items.update(item.id as number, { confirmed: true }); // the owner said this price
         }
       }
       if (n.stock !== undefined) {
@@ -54,6 +57,7 @@ export async function undoNotes(saved: Saved[]): Promise<void> {
         await db.priceHistory.delete(s.undo.historyId);
         await db.items.update(s.itemId, { pricePerUnit: s.oldPrice, updatedAt: s.undo.updatedAt });
       }
+      if (s.undo.confirmed === false) await db.items.update(s.itemId, { confirmed: false });
     }
   });
 }

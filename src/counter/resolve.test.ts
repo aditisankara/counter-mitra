@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { defaultPack } from "../lang/packs/default";
 import { parse } from "../parser";
 import { seedItemsWithIds, testContext } from "../parser/testUtils";
+import { responseFor } from "../lang";
+import { linesToRecord } from "../offline/voiceLines";
 import { fillPhrase, isRetry, resolveLookup, resolveTap } from "./resolve";
 
 const ctx = testContext();
@@ -70,5 +72,36 @@ describe("isRetry", () => {
     expect(isRetry("cheeni", 1000, { normalized: "cheeni", at: 20000 })).toBe(false);
     expect(isRetry("cheeni", 1000, { normalized: "namak", at: 3000 })).toBe(false);
     expect(isRetry(null, null, { normalized: "cheeni", at: 3000 })).toBe(false);
+  });
+});
+
+describe("a price the owner has not checked", () => {
+  const sugar = items.find((i) => i.name === "Sugar")!;
+  const kannada = responseFor("kn", { phrases: defaultPack.phrases, ttsLocales: [] }).phrases;
+  const hindi = responseFor("hi", { phrases: defaultPack.phrases, ttsLocales: [] }).phrases;
+
+  it("is said and shown as not checked, with the price itself untouched", () => {
+    const r = resolveTap({ ...sugar, confirmed: false }, defaultPack);
+    expect(r.priceRupees).toBe(sugar.pricePerUnit);
+    expect(r.phrase).toBe(resolveTap(sugar, defaultPack).phrase); // the price line keeps its recording
+    expect(r.unchecked).toBe("Price not checked by owner.");
+  });
+
+  it("has its own line in Kannada and Hindi", () => {
+    const pack = (phrases: typeof defaultPack.phrases) => ({ ...defaultPack, phrases });
+    expect(resolveTap({ ...sugar, confirmed: false }, pack(kannada), "kn").unchecked).toBe(kannada.unchecked);
+    expect(resolveTap({ ...sugar, confirmed: false }, pack(hindi), "hi").unchecked).toBe(hindi.unchecked);
+    expect(new Set([defaultPack.phrases.unchecked, kannada.unchecked, hindi.unchecked]).size).toBe(3);
+  });
+
+  it("is not marked once confirmed, nor when the field is missing (the owner's own)", () => {
+    expect(resolveTap({ ...sugar, confirmed: true }, defaultPack).unchecked).toBeUndefined();
+    expect(resolveTap(sugar, defaultPack).unchecked).toBeUndefined();
+  });
+
+  it("is in the lines to record for each language", () => {
+    for (const lang of ["en", "hi", "kn"]) {
+      expect(linesToRecord(lang, [])).toContain(responseFor(lang, { phrases: defaultPack.phrases, ttsLocales: [] }).phrases.unchecked);
+    }
   });
 });
