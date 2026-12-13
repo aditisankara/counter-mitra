@@ -2,7 +2,7 @@
 // stays loaded while you move between screens.
 
 import type { Item } from "../db/types";
-import { getFile, isSaved, modelFiles, voiceFiles, type ModelLanguage } from "./files";
+import { dropOldVoices, getFile, isSaved, modelFiles, voiceFiles, type ModelLanguage } from "./files";
 import type { Heard } from "./model";
 import { counterSentences, ownerSentences } from "./phrases";
 import { loadVoice } from "./voice";
@@ -156,6 +156,7 @@ export function prepareOffline(lang: string, shop: Item[]): Promise<void> {
 }
 
 async function saveTheRest(language: string): Promise<void> {
+  await dropOldVoices().catch(() => undefined);
   const data = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (data?.saveData) return;
   const files = [...["kn", "hi", "en"].filter((l) => l !== language).flatMap((l) => Object.values(voiceFiles(l))),
